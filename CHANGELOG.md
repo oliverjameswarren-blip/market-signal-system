@@ -19,8 +19,12 @@ versions; the expected effect of each fix on them is noted.
   breakout book to the cap and threw away the book's own sizing (Sharpe 0.91 ->
   0.62 on demo data; now 0.86). Leverage is lagged one more bar so the overlay
   acts on information one bar old, like the books.
+- A momentum trade due on a day the name has no bar is done on its next bar,
+  not skipped until the next month.
+- Boolean reindexing no longer relies on `fillna` downcasting, which failed under
+  pandas 2.x with warnings as errors (the Python 3.10 CI leg); pandas floor 2.2.
 - `describe()` adds a hash of a non-default watchlist; the demo `compare` header
-  shows the actual window.
+  shows the actual window. Regression test for the warm-up fix.
 
 ## v0.4
 

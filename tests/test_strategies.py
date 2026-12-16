@@ -168,13 +168,28 @@ def test_momentum_missing_bar_through_the_engine():
     assert book.equity.loc[after] == pytest.approx(base.equity.loc[after], rel=1e-12)  # ...until the next bar
 
 
-def test_momentum_does_not_trade_a_name_on_a_missing_bar():
+def test_momentum_trade_on_a_missing_bar_moves_to_the_next_bar():
     data, bc, full = _demo()
     base = momentum_rotation(data, bc, full, DEFAULT)
     rebal = base.turnover[base.turnover > 0].index[3]
+    nxt = bc.index[bc.index.get_loc(rebal) + 1]
     holed = {t: df.drop(rebal) for t, df in data.items()}       # no stock trades that day
     book = momentum_rotation(holed, bc, full, DEFAULT)
     assert base.turnover.loc[rebal] > 0 and book.turnover.loc[rebal] == 0
+    assert book.turnover.loc[nxt] > 0                           # done on the next bar instead
+    later = bc.index[bc.index.get_loc(rebal) + 5]
+    assert book.gross.loc[later] == pytest.approx(base.gross.loc[later], abs=0.02)
+
+
+def test_momentum_trades_in_its_first_month_when_the_regime_allows():
+    # Regression: indicators were computed on prices cut to the window, so the
+    # book could not trade for its first ~250 days.
+    data, bc, full = _demo()
+    regime_on = (full > full.rolling(DEFAULT.SLOW_MA).mean()).reindex(bc.index)
+    first_on = regime_on[regime_on].index[0]
+    book = momentum_rotation(data, bc, full, DEFAULT)
+    first_trade = book.turnover[book.turnover > 0].index[0]
+    assert (first_trade - max(first_on, bc.index[0])).days <= 35
 
 
 @pytest.mark.parametrize("name", list(VARIANTS))

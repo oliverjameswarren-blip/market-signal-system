@@ -1,5 +1,5 @@
 # Backtests, tests and statistics. Exact versions used for the committed results: requirements-lock.txt
-pandas>=2.1
+pandas>=2.2
 numpy>=1.26
 scipy>=1.11
 matplotlib>=3.7

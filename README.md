@@ -8,8 +8,9 @@ momentum ranking (target weights that drift between rebalances), with a
 point-in-time universe, a look-ahead null test with a positive control, and
 significance tests that account for how many variants were tried.
 
-The main finding is negative. With the stock list chosen with hindsight
-(today's largest companies), momentum's 2014-21 Sharpe was 1.07. On a list fixed
+The main finding is negative. In the v0.1 real-data runs, with the stock list
+chosen with hindsight (today's largest companies), momentum's 2014-21 Sharpe was
+1.07. On a list fixed
 in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
 0.90 for SPY. All six variants on both of those universes had negative alpha
 against SPY.
@@ -105,7 +106,7 @@ Two earlier versions of the simulator were wrong:
 | Sizing | 1% of equity at risk, max 15% per name, max 8 names; whole shares | equal weight in the top 5; unfilled slots in cash |
 | Between trades | shares held | weights drift with prices |
 | Costs | 10 bp per side on every fill | 10 bp on traded weight, \|target - drifted\| |
-| Missing bar | no trading; marked at last close | no trading at a rebalance (the name keeps its drifted weight; a forced exit still sells at the last price); the move is booked on the next bar; indicators use the name's own bars |
+| Missing bar | no trading; marked at last close | a trade due that day is done on the name's next bar; the move is booked on the next bar; indicators use the name's own bars (a forced exit still sells at the last price) |
 | Price history ends | sold at the last close (optimistic, see below) | sold at the next close, at the last price |
 | Universe exit | sold at the next open | sold at the next close |
 | Risk-free rate | 0 (overstates Sharpe when rates are high) | 0 |
@@ -119,7 +120,7 @@ further bar is coming. For a cash takeover that is close to reality; for a
 bankruptcy or a delisting after a gap it overstates the exit price.
 
 Vol targeting (`apply_vol_target`) multiplies the book's positions by L =
-target / (book's realised vol over 60 days), capped at 1.5, so total gross stays
+target / (book's realised vol over its invested days in the last 60), capped at 1.5, so total gross stays
 under 1.5 even when the breakout book buys at the open. L for day t uses returns
 to close t-2 and is set at close t-1, one bar after its information like the
 books themselves. It only moves when the target is more than 10% away. For a
@@ -148,14 +149,15 @@ end-of-history exit described above, which is a modelling assumption.
   portfolios is the next test.
 - No factor model beyond the market, no regime split, and a flat cost model with
   no market impact.
-- The demo data (`--demo`) is a one-factor simulation for exercising the code;
-  its numbers mean nothing.
+- The demo data (`--demo`) is a one-factor simulation for exercising the code.
+  Each stock has a fixed drift, which is exactly what momentum exploits, so demo
+  momentum shows positive alpha by construction.
 
 ## Running it
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 67 tests, offline, ~20 s
+pytest -q                         # 68 tests, offline, ~20 s
 python random_walk_test.py        # null test and positive control, ~10 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data

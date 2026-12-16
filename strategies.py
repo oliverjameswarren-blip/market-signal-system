@@ -80,13 +80,33 @@ def tradable_mask(closes: pd.DataFrame, member: pd.DataFrame | None) -> pd.DataF
     return alive
 
 
+def defer_to_next_bar(targets: pd.DataFrame, has_bar: pd.DataFrame) -> pd.DataFrame:
+    """A name with no bar on its trade day (halt, data gap) is traded on its next
+    bar instead, unless a later rebalance for it comes first; until then it keeps
+    its drifted weight (NaN target). A name with no further bars is never traded
+    here (forced exits handle held names)."""
+    ok = has_bar.reindex(index=targets.index, columns=targets.columns, fill_value=False)
+    out = targets.where(ok)
+    later: dict[pd.Timestamp, dict[str, float]] = {}
+    for d, t in zip(*np.nonzero((targets.notna() & ~ok).to_numpy()), strict=True):
+        day, name = targets.index[d], targets.columns[t]
+        nxt_rebal = targets.index[d + 1] if d + 1 < len(targets) else None
+        bars = has_bar.index[(has_bar.index > day) & has_bar[name].to_numpy()]
+        if len(bars) and (nxt_rebal is None or bars[0] < nxt_rebal):
+            later.setdefault(bars[0], {})[name] = float(targets.iat[d, t])
+    if later:
+        extra = pd.DataFrame.from_dict(later, orient="index").reindex(columns=targets.columns)
+        out = extra.combine_first(out).sort_index()
+    return out
+
+
 def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, full_bench_close: pd.Series,
                       cfg: Config, member: pd.DataFrame | None = None) -> BookResult:
     """Month-end ranking: if SPY is above its 200-day MA, target equal weight in
     the TOP_N names with the highest 12-1 momentum that are above their own 200-day
     MA; otherwise cash. Decided at the close of month-end t, traded at the close of
     t+1, then left to drift until the next rebalance. A name with no bar on the
-    trade day keeps its drifted weight. A held name that leaves the
+    trade day is traded on its next bar. A held name that leaves the
     tradable set (universe exit, or end of its price history) is sold at the next
     close; after its last bar it is marked at its last close."""
     dates = bench_close.index
@@ -100,8 +120,8 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
         mom_cols[t] = c.shift(21) / c.shift(252) - 1
         trend_cols[t] = c > c.rolling(cfg.SLOW_MA).mean()
     momentum = pd.DataFrame(mom_cols).reindex(dates)
-    above_trend = pd.DataFrame(trend_cols).reindex(dates).fillna(False).astype(bool)
-    regime = market_regime(full_bench_close, cfg).reindex(dates).fillna(False)
+    above_trend = pd.DataFrame(trend_cols).reindex(dates, fill_value=False).astype(bool)
+    regime = market_regime(full_bench_close, cfg).reindex(dates, fill_value=False).astype(bool)
 
     month_ends = closes.groupby(closes.index.to_period("M")).tail(1).index[:-1]  # last row may be mid-month
     rows: dict[pd.Timestamp, pd.Series] = {}
@@ -118,9 +138,7 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     nxt = pd.Series(dates[1:], index=dates[:-1])
     targets = decisions.loc[decisions.index.isin(nxt.index)]
     targets.index = pd.DatetimeIndex(nxt.loc[targets.index])
-    # A name with no bar on the trade day (halt, data gap, history ended) is not
-    # traded: it keeps its drifted weight (zero if not held; forced exits below).
-    targets = targets.where(closes.notna().reindex(targets.index))
+    targets = defer_to_next_bar(targets, closes.notna())
 
     # Forced exits: a held name not tradable at t's close is sold at t+1's close.
     held = targets.reindex(dates).ffill().fillna(0.0) > 0
@@ -146,8 +164,9 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
 def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
     """Scale the book's positions by L so its annualised volatility is about VOL_TARGET.
 
-    L = target / sigma, where sigma is the book's own realised vol over the last
-    VOL_LOOKBACK days, capped at MAX_LEVERAGE. Using the book's returns (rather than
+    L = target / sigma, where sigma is the book's realised vol over the invested
+    days (gross > 5%) among the last VOL_LOOKBACK, capped at MAX_LEVERAGE. For a
+    part-cash book this is above its all-days vol, so L is conservative. Using the book's returns (rather than
     return per unit of exposure) keeps the book's own sizing: a breakout book that
     is mostly cash is not levered up just because it is empty.
 

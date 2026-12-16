@@ -84,7 +84,7 @@ def run_backtest(
         has_bar[t] = x["Open"].notna().to_numpy()
         bars = np.flatnonzero(has_bar[t])
         last_bar[t] = int(bars[-1]) if len(bars) else -1
-        signal[t] = x["entry_signal"].astype("boolean").fillna(False).to_numpy(dtype=bool)
+        signal[t] = x["entry_signal"].astype("boolean").fillna(False).to_numpy(dtype=bool)  # nullable: no downcast
         mark[t] = x["Close"].ffill().to_numpy(dtype=float)   # valuation only; never traded on
     mem = None if member is None else member.reindex(index=dates, columns=tickers, fill_value=False).to_numpy(bool)
     mkt = None if market_ok is None else market_ok.reindex(dates).fillna(True).to_numpy(bool)
