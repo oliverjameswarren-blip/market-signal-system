@@ -22,27 +22,30 @@ SPY: Sharpe 0.898, vol 0.17 (results/real_data_v1/*.txt). rho = beta * vol_SPY /
 2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354   0.495 0.490    -0.903    0.357 -2.525 -0.510   -1.442
 2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354   0.981 0.940    -0.161    0.123 -1.312 -0.314   -0.887
 
-Non-hindsight trials (12):
-  z vs SPY from -2.52 to -0.84; 4 below -1.96 unadjusted; smallest Holm-adjusted p = 0.139
-  alpha t from -1.44 to -0.06; smallest Holm-adjusted p = 1.000
-Holm controls the chance of any false rejection across the 12 trials; it ignores their
+Non-hindsight trials, excluding the v0.1 vol-target runs (10):
+  z vs SPY from -2.17 to -0.84; 2 below -1.96 unadjusted; smallest Holm-adjusted p = 0.304
+  alpha t from -1.01 to -0.06; smallest Holm-adjusted p = 1.000
+Holm controls the chance of any false rejection across the 10 trials; it ignores their
 dependence, so it is conservative.
 
 Trial correlation: 0.31 is a one-factor bound from common SPY exposure
 (corr(i, j) >= rho_i rho_j if residual correlations are non-negative). Variants of one
 book share far more, so N_eff is probably lower.
+Power: the SE of a Sharpe difference vs SPY is about 0.36, so the
+smallest difference detected with 80% power at 5% is about 1.00.
 
-Deflated Sharpe of the best candidate (hindsight runs counted in N, not candidates):
+Deflated Sharpe of the best candidate (hindsight and v0.1 vol-target runs counted in N,
+not candidates; 0.95 would be significant at 5%):
 
                    trial  dev Sharpe                                    method      N  E[max | no skill]  deflated
-6. 50% S&P core (static)       0.806              N = 19, cross-trial variance 19.000              0.492     0.812
+6. 50% S&P core (static)       0.806              N = 19, cross-trial variance 19.000              0.454     0.840
 6. 50% S&P core (static)       0.806 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.712
 6. 50% S&P core (static)       0.806              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.848
 
 Deflated information ratio (alpha over SPY, so SPY is the bar) of the best candidate:
 
                      trial     IR                                    method      N  E[max | no skill]  deflated
-4. Momentum ranking (djia) -0.020              N = 19, cross-trial variance 19.000              0.256     0.218
+4. Momentum ranking (djia) -0.020              N = 19, cross-trial variance 19.000              0.188     0.279
 4. Momentum ranking (djia) -0.020 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.038
 4. Momentum ranking (djia) -0.020              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.096
 

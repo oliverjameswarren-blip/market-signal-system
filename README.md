@@ -33,10 +33,15 @@ year over 2014-21). *Half SPY; v0.1 rebalanced it daily at no cost.
 about 0.35. The SE of a *difference* of two Sharpes shrinks with their
 correlation (Jobson-Korkie/Memmel); from the logged beta and vol, rho = 0.63 for
 momentum on the 2014 list and 0.62 on the Dow, so SE(momentum - SPY) is about
-0.31 and the shortfalls are z = -1.5 and -1.2. Across the 12 non-hindsight runs,
-four have z below -1.96 on their own, but after a Holm correction for testing 12
-runs the smallest adjusted p is 0.14, and no alpha t-statistic is below -1.5.
-The fair summary is "no evidence of alpha", not "significant underperformance".
+0.31 and the shortfalls are z = -1.5 and -1.2. Of the 10 usable non-hindsight
+runs (the v0.1 vol-target runs were computed wrongly and are left out of the
+evidence, though they count as trials), two have z below -1.96 on their own;
+after a Holm correction the smallest adjusted p is above 0.3, and no alpha
+t-statistic is below -1.0. The fair summary is "no evidence of alpha", with a
+caveat on power: with an SE of 0.31, only a Sharpe difference of about 0.87 (1.0 for
+the less SPY-like breakout runs) would
+be detected with 80% probability, so the test could not have found a realistic
+edge either.
 These z-scores assume i.i.d. returns because v0.1 saved no return series;
 `main.py compare` now saves them and reports a HAC (Newey-West) Sharpe SE next to
 the i.i.d. one.
@@ -44,8 +49,9 @@ the i.i.d. one.
 **Selection.** `results/experiments.csv` logs 19 distinct trials. The hindsight
 runs count towards N but are not a candidate. The best candidate (50% SPY core on
 the 2014 list, Sharpe 0.81) has a deflated Sharpe of 0.71-0.85 against zero,
-depending on how trial correlation is treated, but that only says it beat cash.
-Against SPY, the deflated information ratio of the best candidate is 0.04-0.22.
+depending on how trial correlation is treated: below 0.95, so not significant
+even against cash, and half of that book is SPY anyway. No candidate has a
+positive information ratio against SPY.
 Full tables: [`results/significance.txt`](results/significance.txt).
 
 Breakout's base rule returned 1.5% a year on the 2014 list and 1.0% on the Dow
@@ -185,10 +191,11 @@ python main.py scan --equity 25000       # today's signals (news / Form 4 filter
 
 ## Authorship
 
-The v0.1 engine, the strategies, the live scan and the original research (the
-survivorship test and the sigma^2/2 simulator bug) are my own work. From v0.2 the
-code was reviewed and extended with an AI assistant (Claude); those commits carry
-a co-author line.
+The strategies, the original backtester and the research behind it (the
+survivorship test and the sigma^2/2 simulator bug) are my own work from
+October-November 2026. Putting it on GitHub, every version, including the first
+commit, was prepared with an AI assistant (Claude), so every commit carries a
+co-author line.
 
 Telegram alerts read `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID` from the environment.
 Not investment advice.
