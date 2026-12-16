@@ -19,9 +19,9 @@ def _run(n_days):
 
 def test_equity_curve_unchanged_by_future_data():
     short, full = _run(700), _run(900)
-    # The last bar of the short run liquidates open positions ("data ended"); compare before it.
-    end = short.equity.index[-2]
-    pd.testing.assert_series_equal(short.equity.loc[:end], full.equity.loc[:end])
+    end = short.equity.index[-1]
+    pd.testing.assert_series_equal(short.equity, full.equity.loc[:end])
+    pd.testing.assert_series_equal(short.gross, full.gross.loc[:end])
 
 
 def test_no_trades_means_flat_equity():
@@ -68,17 +68,75 @@ def test_gap_through_stop_fills_at_open():
     assert stop_trade.reason == "stop" and stop_trade.exit == pytest.approx(df["Open"].iloc[d])
 
 
-def test_position_is_sold_at_last_close_when_data_ends():
+def test_position_is_written_off_after_the_delisting_grace_period():
     data, bench = _single_stock()
-    full = run_backtest(data, bench.iloc[260:], DEFAULT)
+    bc = bench.iloc[260:]
+    full = run_backtest(data, bc, DEFAULT)
     open_on = full.trades.entry_date.iloc[0] + pd.Timedelta(days=10)
-    cut = data["X"].loc[:open_on]                      # "delisted" while the position is open
-    res = run_backtest({"X": cut}, bench.iloc[260:], DEFAULT)
+    cut = data["X"].loc[:open_on]                      # data stops while the position is open
+    res = run_backtest({"X": cut}, bc, DEFAULT)
     last = res.trades.iloc[-1]
-    assert last.reason == "data ended" and last.exit_date == cut.index[-1]
-    assert last.exit == pytest.approx(cut["Close"].iloc[-1])
-    assert (res.gross.loc[cut.index[-1]:] == 0).all()   # capital is released, not stranded
-    assert res.equity.loc[cut.index[-1]:].nunique() == 1
+    gone = bc.index[bc.index.get_loc(cut.index[-1]) + DEFAULT.DELIST_GRACE]
+    assert last.reason == "delisted" and last.exit_date == gone
+    assert last.exit == pytest.approx(cut["Close"].iloc[-1] * (1 + DEFAULT.DELIST_RETURN))
+    assert (res.gross.loc[gone:] == 0).all()             # capital is released, not stranded
+    pd.testing.assert_series_equal(res.equity.loc[:cut.index[-1]], full.equity.loc[:cut.index[-1]])
+
+
+def test_a_short_halt_is_not_a_delisting():
+    data, bench = _single_stock()
+    bc = bench.iloc[260:]
+    full = run_backtest(data, bc, DEFAULT)
+    t0 = full.trades.iloc[0]
+    k = data["X"].index.get_loc(t0.entry_date)
+    halted = data["X"].drop(data["X"].index[k + 2:k + 2 + DEFAULT.DELIST_GRACE - 1])   # 4 missing bars
+    res = run_backtest({"X": halted}, bc, DEFAULT)
+    assert "delisted" not in set(res.trades.reason)
+
+
+def test_single_trade_pnl_by_hand():
+    data, bench = _single_stock()
+    cfg = DEFAULT.replace(COST_BPS=25)
+    t = run_backtest(data, bench.iloc[260:], cfg).trades.iloc[0]
+    df = data["X"]
+    assert t.entry == df.Open.loc[t.entry_date]                 # filled at the open
+    assert t.entry_date > df.index[260]                         # the day after a signal
+    c = 25 / 10_000
+    shares = round(t.pnl / (t.exit * (1 - c) - t.entry * (1 + c)))
+    assert shares > 0
+    assert t.pnl == pytest.approx(shares * (t.exit * (1 - c) - t.entry * (1 + c)))
+    risk_per_share = t.entry - (t.entry - cfg.STOP_ATR * _atr(df).shift(1).loc[t.entry_date])
+    assert t.R == pytest.approx(t.pnl / (shares * risk_per_share))
+
+
+def _atr(df):
+    from signals import add_indicators
+    return add_indicators(df, DEFAULT)["atr"]
+
+
+def test_name_leaving_the_universe_is_sold_at_the_next_open():
+    data, bench = _single_stock()
+    bc = bench.iloc[260:]
+    t0 = run_backtest(data, bc, DEFAULT).trades.iloc[0]
+    leave = data["X"].index[data["X"].index.get_loc(t0.entry_date) + 3]
+    member = pd.DataFrame({"X": True}, index=bc.index)
+    member.loc[leave:, "X"] = False
+    t = run_backtest(data, bc, DEFAULT, member=member).trades.iloc[0]
+    nxt = bc.index[bc.index.get_loc(leave) + 1]
+    assert t.reason == "left universe" and t.exit_date == nxt and t.exit == data["X"].Open.loc[nxt]
+
+
+def test_market_filter_blocks_new_entries_but_not_exits():
+    data, bench = _single_stock()
+    bc = bench.iloc[260:]
+    off = pd.Series(False, index=bc.index)
+    assert run_backtest(data, bc, DEFAULT, market_ok=off).trades.empty
+    base = run_backtest(data, bc, DEFAULT).trades.iloc[0]
+    switch = data["X"].index[data["X"].index.get_loc(base.entry_date) + 2]
+    ok = pd.Series(bc.index < switch, index=bc.index)
+    res = run_backtest(data, bc, DEFAULT, market_ok=ok).trades
+    assert res.iloc[0].exit_date == base.exit_date              # an open position still exits normally
+    assert (res.entry_date < switch).all()
 
 
 def test_higher_costs_never_help():

@@ -34,8 +34,7 @@ def add_indicators(df: pd.DataFrame, cfg: Config, breakout_days: int | None = No
     loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
     df["rsi"] = 100 - 100 / (1 + gain / loss)
 
-    # 12-1 momentum (Jegadeesh & Titman 1993): skip the latest month to avoid short-term reversal
-    df["momentum"] = c.shift(21) / c.shift(252) - 1
+    df["momentum"] = momentum_12_1(c)
 
     # Volume relative to its 20-day average (scan output only)
     df["volume_ratio"] = df["Volume"] / df["Volume"].rolling(20).mean()
@@ -47,9 +46,19 @@ def add_indicators(df: pd.DataFrame, cfg: Config, breakout_days: int | None = No
         & (df["rsi"] < cfg.RSI_MAX)
         & (df["momentum"] > 0)
     )
-    if cfg.PEEK_DAYS:  # fault injection (positive control only): signal sees the future
-        df["entry_signal"] = df["entry_signal"].shift(-cfg.PEEK_DAYS, fill_value=False)
     return df
+
+
+def momentum_12_1(close: pd.Series) -> pd.Series:
+    """Return from 12 months ago to 1 month ago (Jegadeesh & Titman 1993); the
+    latest month is skipped because of short-term reversal."""
+    return close.shift(21) / close.shift(252) - 1
+
+
+def momentum_inputs(close: pd.Series, cfg: Config) -> tuple[pd.Series, pd.Series]:
+    """What the momentum book ranks on, from one name's own bars: 12-1 momentum
+    and whether the close is above its SLOW_MA-day average."""
+    return momentum_12_1(close), close > close.rolling(cfg.SLOW_MA).mean()
 
 
 def score_latest(row: pd.Series) -> int:

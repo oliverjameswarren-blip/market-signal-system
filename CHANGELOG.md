@@ -4,6 +4,47 @@ The real-market numbers in the README were produced by v0.1. They have not been
 re-run on v0.2+ because Yahoo was not reachable from the machine used for these
 versions; the expected effect of each fix on them is noted.
 
+A note on the git history: the project was developed from October 2026 (the
+experiment log has runs from 7 Oct and 18 Nov) but only put under git on
+16 Dec 2026, when v0.1-v0.5 were committed in one sitting from saved copies.
+Commits from v0.6 on are made as the work happens.
+
+## v0.6
+
+Found by an outside review; none changes the null-test results (re-run: every
+mean Sharpe within 0.001 of v0.5).
+
+- **Crash on an idle ensemble window.** An empty sub-book's trades frame had
+  object dtypes, and concatenating it made `trade_stats` fail on `.dt`. Trades
+  frames now have fixed dtypes and empty sub-books are skipped.
+- **Delisting no longer uses future information.** Both engines used to sell a
+  name at its last close because they knew its series ended there; momentum also
+  marked the name untradable on that basis. Now a name is treated as halted
+  until it has had no bar for `DELIST_GRACE` (5) days, then written off at its
+  last close x (1 + `DELIST_RETURN`), -30% by default. A 4-day halt is not a
+  delisting (tested).
+- **Fault injection moved out of the strategy code.** `Config.PEEK_DAYS` is
+  gone; `random_walk_test.peek` plants the leak by wrapping the signal
+  functions. The 12-1 momentum formula is now one function used by both books.
+- **Statistics.** HAC (Newey-West) Sharpe SE, minimum track record length, PSR
+  with n - 1. The significance report no longer quotes the hindsight trial's
+  deflated Sharpe, takes the trial variance from candidate trials only, deflates
+  against SPY's Sharpe as well as 0, reports alpha t-statistics instead of a
+  count of negative signs, and gives a second lower bound on trial correlation
+  from the spread of the Sharpes.
+- The core blend reports gross from the drifted weights, not the target.
+- The trailing stop starts from the entry-day close (the docs said "highest
+  close"; the code started from the open).
+- Tests: hand-computed trade P&L and R, universe exit at the next open, market
+  filter, ensemble = sum of sub-books, blend against the dollar-holdings
+  reference, delisting and halts, size of the paired Sharpe and HAC alpha tests
+  under the null, HAC SE coverage on AR(1) returns.
+
+## v0.5.1
+
+- Pandas 2.x compatibility fix and the warm-up regression test (listed under
+  v0.5 below; committed separately).
+
 ## v0.5
 
 - **Momentum warm-up and gap handling.** The 12-1 momentum and 200-day trend were

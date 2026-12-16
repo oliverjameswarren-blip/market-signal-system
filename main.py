@@ -9,7 +9,6 @@ Options: --universe djia, --demo (simulated data, never logged), --holdout (reve
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,7 +17,7 @@ import risk
 from backtest import performance, trade_stats, trades_in_window
 from config import DEFAULT, Config
 from data import download_prices, make_demo_data
-from reporting import EXPERIMENT_LOG, data_hash, log_experiment, plot, print_table, save_returns
+from reporting import EXPERIMENT_LOG, RESULTS, data_hash, log_experiment, plot, print_table, save_returns
 from signals import add_indicators, score_latest
 from stats import annual_sharpe_se, bootstrap_sharpe_diff, holm, moments, newey_west_alpha, sharpe_diff_test
 from strategies import build_strategy
@@ -98,8 +97,8 @@ def cmd_backtest(cfg: Config, demo: bool, start: str | None = None, show_holdout
         print(f"\n=== Trade statistics ({label}; opened and closed inside it) ===")
         for k, v in trade_stats(trades).items():
             print(f"  {k:20s} {v:,.3f}" if isinstance(v, float) else f"  {k:20s} {v}")
-        Path("results").mkdir(exist_ok=True)
-        trades.to_csv(f"results/trades{suffix(cfg)}.csv", index=False)
+        RESULTS.mkdir(exist_ok=True)
+        trades.to_csv(RESULTS / f"trades{suffix(cfg)}.csv", index=False)
 
     if "Development" in results and not demo:
         n = log_experiment("backtest", cfg, list(data), results["Development"], show_holdout,
@@ -166,7 +165,7 @@ def cmd_compare(cfg: Config, demo: bool, start: str | None = None, show_holdout:
           "p JK-Memmel: analytic test of equal Sharpe vs SPY. p bootstrap: paired stationary bootstrap\n"
           "(2,000 resamples, mean block 20 days); Holm-adjusted across the six variants.")
     if not demo:
-        save_returns({**dev_curves, "SPY": spy_dev}, Path(f"results/dev_returns{suffix(cfg)}.csv"))
+        save_returns({**dev_curves, "SPY": spy_dev}, RESULTS / f"dev_returns{suffix(cfg)}.csv")
 
     spy = bench_close.loc[a:b]
     curves["S&P 500 (SPY)"] = cfg.INITIAL_CAPITAL * spy / spy.iloc[0]

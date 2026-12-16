@@ -9,12 +9,14 @@ from stats import (
     effective_trials,
     expected_max_sharpe,
     holm,
+    min_track_record,
     moments,
     newey_west_alpha,
     probabilistic_sharpe,
     sharpe,
     sharpe_diff_test,
     sharpe_se,
+    sharpe_se_hac,
     stationary_bootstrap_indices,
 )
 
@@ -121,3 +123,62 @@ def test_effective_trials_limits():
 def test_moments_of_a_normal_sample():
     s, k = moments(np.random.default_rng(5).normal(size=200_000))
     assert abs(s) < 0.02 and k == pytest.approx(3.0, abs=0.05)
+
+
+def test_hac_sharpe_se_agrees_with_iid_formula_on_iid_returns():
+    r = np.random.default_rng(1).normal(0.0005, 0.01, 4000)
+    sr = r.mean() / r.std()
+    assert sharpe_se_hac(r) == pytest.approx(sharpe_se(sr, len(r)), rel=0.08)
+
+
+def test_hac_sharpe_se_covers_autocorrelated_returns():
+    # AR(1) with phi = 0.3: the i.i.d. SE is too small by about sqrt((1 + phi) / (1 - phi)) = 1.36.
+    rng = np.random.default_rng(2)
+    n, phi, reps = 1500, 0.3, 300
+    srs, hac, iid = [], [], []
+    for _ in range(reps):
+        e = rng.normal(0, 0.01, n + 50)
+        x = np.zeros(n + 50)
+        for t in range(1, n + 50):
+            x[t] = phi * x[t - 1] + e[t]
+        r = x[50:] + 0.0004
+        srs.append(r.mean() / r.std())
+        hac.append(sharpe_se_hac(r))
+        iid.append(sharpe_se(srs[-1], n))
+    true_sd = np.std(srs, ddof=1)
+    assert np.mean(hac) == pytest.approx(true_sd, rel=0.15)
+    assert np.mean(iid) < 0.8 * true_sd
+
+
+def test_paired_sharpe_test_has_the_right_size_under_the_null():
+    # Two correlated series with equal true Sharpe: the 5% test should reject about 5% of the time.
+    rng = np.random.default_rng(3)
+    rejections = 0
+    reps = 400
+    for _ in range(reps):
+        common = rng.normal(0, 0.01, 1000)
+        a = pd.Series(0.0004 + 0.8 * common + 0.6 * rng.normal(0, 0.01, 1000))
+        b = pd.Series(0.0004 + 0.8 * common + 0.6 * rng.normal(0, 0.01, 1000))
+        rejections += sharpe_diff_test(a, b)["p_value"] < 0.05
+    assert 0.02 < rejections / reps < 0.09
+
+
+def test_newey_west_alpha_t_has_the_right_size_with_autocorrelated_errors():
+    rng = np.random.default_rng(4)
+    reps, n = 300, 1000
+    nw, white = 0, 0
+    for _ in range(reps):
+        bench = rng.normal(0.0003, 0.01, n)
+        e = np.convolve(rng.normal(0, 0.005, n + 4), np.ones(5) / np.sqrt(5), "valid")   # MA(4) errors
+        r, b = pd.Series(0.9 * bench + e), pd.Series(bench)
+        nw += abs(newey_west_alpha(r, b)["alpha_t"]) > 1.96
+        white += abs(newey_west_alpha(r, b, lags=0)["alpha_t"]) > 1.96
+    # Lag 0 ignores the autocorrelation and over-rejects badly; Bartlett weights at the
+    # default lag get close to 5% (a little over, the usual small-sample bias).
+    assert white / reps > 0.25 and nw / reps < 0.12
+
+
+def test_min_track_record_matches_psr():
+    sr, n_star = 0.06, min_track_record(0.06, 0.0)
+    assert probabilistic_sharpe(sr, 0.0, int(np.ceil(n_star))) == pytest.approx(0.95, abs=0.002)
+    assert min_track_record(0.03, 0.05) == float("inf")

@@ -41,6 +41,12 @@ class Config:
     TRAIL_ATR: float = 3.0            # trailing stop = highest close since entry - 3 ATR
     TARGET_R: float = 2.0             # reference target in live alerts only
 
+    # Delisting: a held name with no bar for DELIST_GRACE days is closed at its
+    # last close x (1 + DELIST_RETURN). -30% is Shumway's (1997) average for
+    # performance delistings; a cash takeover is nearer 0, so this errs low.
+    DELIST_GRACE: int = 5
+    DELIST_RETURN: float = -0.30
+
     # Sample split; the holdout stays hidden unless --holdout is passed (not yet opened)
     DEV_START: str = "2014-01-01"
     DEV_END: str = "2021-12-31"
@@ -59,10 +65,6 @@ class Config:
     BORROW_RATE: float = 0.05         # annual rate on exposure above 100% of equity
 
     CORE_WEIGHT: float = 0.0          # fraction in SPY, rebalanced monthly
-
-    # Fault injection for the null test's positive control only: signals see
-    # PEEK_DAYS of future prices. Must be 0 in every real run.
-    PEEK_DAYS: int = 0
 
     def replace(self, **changes: object) -> Config:
         return dataclasses.replace(self, **changes)  # type: ignore[arg-type]

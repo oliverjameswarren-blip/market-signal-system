@@ -6,9 +6,9 @@ Null: run the strategies unchanged on simulated prices with zero expected return
 gross P&L on a martingale, so at zero cost the mean Sharpe across seeds should be
 indistinguishable from 0, and with costs it should be negative.
 
-Positive control: the same runs with Config.PEEK_DAYS = 1 and 5, i.e. signals
-see that many days of future prices. The test is only informative if it flags
-the planted leaks. (Momentum trades at the close after its decision, so a 1-day
+Positive control: the same runs with a leak planted from outside the strategy
+code (`peek`): signals see 1 or 5 days of future prices. The test is only
+informative if it flags the planted leaks. (Momentum trades at the close after its decision, so a 1-day
 peek only shows it the price it then trades at; it should not be detectable.)
 
 Power: with the across-seed standard deviation s of the Sharpe and n seeds, the
@@ -20,11 +20,16 @@ Usage: python3 random_walk_test.py
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 
+import backtest
+import strategies
 from backtest import performance
 from config import DEFAULT, Config
 from data import simulate_ohlc
@@ -36,12 +41,34 @@ VARIANTS: dict[str, dict[str, object]] = {
     "Breakout": dict(STRATEGY="breakout"),
     "Momentum": dict(STRATEGY="momentum"),
 }
-CASES: list[tuple[str, dict[str, object]]] = [
-    ("null, 10bp", dict(COST_BPS=10)),
-    ("null, 0bp", dict(COST_BPS=0)),
-    ("1-day peek, 10bp", dict(COST_BPS=10, PEEK_DAYS=1)),
-    ("5-day peek, 10bp", dict(COST_BPS=10, PEEK_DAYS=5)),
+CASES: list[tuple[str, float, int]] = [   # (label, cost in bp, days of peek)
+    ("null, 10bp", 10, 0),
+    ("null, 0bp", 0, 0),
+    ("1-day peek, 10bp", 10, 1),
+    ("5-day peek, 10bp", 10, 5),
 ]
+
+
+@contextmanager
+def peek(days: int) -> Iterator[None]:
+    """Plant a look-ahead leak without touching the strategy code: the breakout
+    entry signal and the momentum inputs are computed from prices `days` ahead."""
+    if not days:
+        yield
+        return
+    real_indicators, real_momentum = backtest.add_indicators, strategies.momentum_inputs
+
+    def leaky_indicators(df: pd.DataFrame, cfg: Config, breakout_days: int | None = None) -> pd.DataFrame:
+        out = real_indicators(df, cfg, breakout_days)
+        out["entry_signal"] = out["entry_signal"].shift(-days, fill_value=False)
+        return out
+
+    def leaky_momentum(close: pd.Series, cfg: Config) -> tuple[pd.Series, pd.Series]:
+        return real_momentum(close.shift(-days), cfg)
+
+    with mock.patch.object(backtest, "add_indicators", leaky_indicators), \
+            mock.patch.object(strategies, "momentum_inputs", leaky_momentum):
+        yield
 
 
 def zero_drift_data(tickers: list[str], seed: int) -> dict[str, pd.DataFrame]:
@@ -69,11 +96,12 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
 def main(out_dir: str = "results", n_seeds: int = N_SEEDS) -> pd.DataFrame:
     base = DEFAULT.replace(VOL_TARGET=None, CORE_WEIGHT=0.0, MARKET_FILTER=False, BREAKOUT_WINDOWS=(55,))
     rows = []
-    for case, case_ov in CASES:
+    for case, cost, peek_days in CASES:
         for name, ov in VARIANTS.items():
-            cfg = base.replace(**ov, **case_ov)
+            cfg = base.replace(**ov, COST_BPS=cost)
             for s in range(1, n_seeds + 1):
-                m = run(s, cfg)
+                with peek(peek_days):
+                    m = run(s, cfg)
                 rows.append({"variant": name, "case": case, "seed": s, "sharpe": m["Sharpe"], "cagr": m["CAGR"]})
     df = pd.DataFrame(rows)
     summary = summarise(df)

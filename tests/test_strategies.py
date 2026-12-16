@@ -6,7 +6,15 @@ from backtest import BookResult
 from config import DEFAULT
 from data import make_demo_data
 from main import VARIANTS
-from strategies import apply_vol_target, build_strategy, drifting_portfolio, momentum_rotation, tradable_mask
+from strategies import (
+    apply_vol_target,
+    blend_with_core,
+    breakout_ensemble,
+    build_strategy,
+    delist_days,
+    drifting_portfolio,
+    momentum_rotation,
+)
 
 
 def _reference_drift(targets, returns, cost_bps):
@@ -41,8 +49,9 @@ def test_weights_drift_between_rebalances():
     idx = pd.bdate_range("2020-01-01", periods=3)
     returns = pd.DataFrame({"A": [0.0, 1.0, 0.0], "B": [0.0, 0.0, 0.0]}, index=idx)
     targets = pd.DataFrame({"A": [0.5], "B": [0.5]}, index=idx[:1])
-    _, _, gross = drifting_portfolio(targets, returns, 0)
-    assert gross.iloc[-1] == pytest.approx(1.0)       # fully invested, no cash appears
+    _, _, w = drifting_portfolio(targets, returns, 0)
+    assert w.sum(axis=1).iloc[-1] == pytest.approx(1.0)       # fully invested, no cash appears
+    assert w["A"].iloc[-1] == pytest.approx(2 / 3)
     port, _, _ = drifting_portfolio(targets, returns, 0)
     assert port.iloc[1] == pytest.approx(0.5)         # A doubles at 50% weight
 
@@ -51,9 +60,9 @@ def test_nan_target_keeps_drifted_weight():
     idx = pd.bdate_range("2020-01-01", periods=3)
     returns = pd.DataFrame({"A": [0.0, 0.1, 0.0], "B": [0.0, -0.1, 0.0]}, index=idx)
     targets = pd.DataFrame({"A": [0.5, np.nan], "B": [0.5, 0.0]}, index=idx[[0, 1]])
-    _, turnover, gross = drifting_portfolio(targets, returns, 0)
+    _, turnover, w = drifting_portfolio(targets, returns, 0)
     assert turnover.iloc[1] == pytest.approx(0.45)    # only B (drifted to 0.45) is sold
-    assert gross.iloc[1] == pytest.approx(0.55)
+    assert w.sum(axis=1).iloc[1] == pytest.approx(0.55)
 
 
 def _demo(n_days=900, seed=5):
@@ -87,23 +96,56 @@ def test_momentum_sells_a_name_the_day_after_it_leaves_the_universe():
     assert book.gross.loc[sell_day] < base.gross.loc[sell_day] - 0.1
 
 
-def test_momentum_exits_a_name_whose_data_ends():
+def test_momentum_writes_off_a_name_whose_data_stops():
     data, bc, full = _demo()
     base = momentum_rotation(data, bc, full, DEFAULT)
     name = base.holdings.holdings.iloc[0].split(", ")[0]
     trade_day = base.turnover[base.turnover > 0].index[0]
     end = bc.index[bc.index.get_loc(trade_day) + 5]
-    cut = {**data, name: data[name].loc[:end]}
-    book = momentum_rotation(cut, bc, full, DEFAULT)
-    assert book.turnover.loc[end:].iloc[1:3].sum() > 0          # sold within two days of the last bar
+    book = momentum_rotation({**data, name: data[name].loc[:end]}, bc, full, DEFAULT)
+    gone = bc.index[bc.index.get_loc(end) + DEFAULT.DELIST_GRACE]
+    window = book.turnover.loc[end:gone]
+    assert window.iloc[1:-1].sum() == 0 and window.iloc[-1] > 0   # nothing until the grace period ends
+    r = book.equity.pct_change()
+    assert r.loc[gone] < -0.04                                   # ~20% weight x -30% delisting return
     later = book.holdings[book.holdings["index"] > end].holdings
-    assert not later.str.contains(name).any()                   # never bought again
+    assert not later.str.contains(name).any()
 
 
-def test_tradable_mask_spans_first_to_last_bar():
-    idx = pd.bdate_range("2020-01-01", periods=6)
-    closes = pd.DataFrame({"A": [np.nan, 1, np.nan, 1, np.nan, np.nan]}, index=idx)
-    assert tradable_mask(closes, None)["A"].tolist() == [False, True, True, True, False, False]
+def test_delist_days_waits_for_the_grace_period():
+    idx = pd.bdate_range("2020-01-01", periods=12)
+    closes = pd.DataFrame({"halt": [1, 1, np.nan, np.nan, 1, 1, 1, 1, 1, 1, 1, 1],
+                           "gone": [1, 1, 1, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan],
+                           "late": [np.nan] * 9 + [1, 1, 1]}, index=idx)
+    assert delist_days(closes, grace=5) == {"gone": idx[7]}     # last bar idx[2], + 5 bars
+
+
+def test_ensemble_equity_is_the_sum_of_its_sub_books_and_survives_an_idle_window():
+    data, bc, full = _demo()
+    cfg = DEFAULT.replace(BREAKOUT_WINDOWS=(20, 55, 5000))      # the 5000-day window can never fire
+    ens = breakout_ensemble(data, bc, full, cfg)
+    from backtest import run_backtest, trade_stats
+    subs = [run_backtest(data, bc, cfg, breakout_days=w, capital=cfg.INITIAL_CAPITAL / 3)
+            for w in cfg.BREAKOUT_WINDOWS]
+    pd.testing.assert_series_equal(ens.equity, sum(s.equity for s in subs).rename("Strategy"))
+    assert subs[2].trades.empty
+    assert trade_stats(ens.trades)["Avg holding (days)"] > 0       # used to raise on object dtype
+
+
+def test_blend_matches_dollar_reference_and_tracks_drifted_gross():
+    data, bc, full = _demo()
+    book = momentum_rotation(data, bc, full, DEFAULT)
+    cfg = DEFAULT.replace(CORE_WEIGHT=0.5)
+    out = blend_with_core(book, bc, cfg)
+    returns = pd.DataFrame({"strategy": book.equity.pct_change().fillna(0.0),
+                            "spy": bc.pct_change().fillna(0.0)})
+    month_ends = returns.groupby(returns.index.to_period("M")).tail(1).index[:-1]
+    targets = pd.DataFrame({"strategy": 0.5, "spy": 0.5}, index=returns.index[:1].append(month_ends).unique())
+    ref = _reference_drift(targets, returns, cfg.COST_BPS)
+    np.testing.assert_allclose(out.equity / out.equity.iloc[0], ref / ref.iloc[0], rtol=1e-10)
+    assert (out.gross <= 1 + 1e-9).all()
+    in_cash = book.gross == 0                                    # strategy in cash: only the drifted core
+    assert in_cash.any() and out.gross[in_cash].between(0.4, 0.6).all()
 
 
 def _book(r, gross):
@@ -227,7 +269,10 @@ def test_momentum_never_buys_a_name_after_its_last_bar():
     assert name not in base.holdings.holdings.iloc[3].split(", ")   # a new buy on this date
     cut = momentum_rotation({**data, name: data[name].loc[:day]}, bc, full, DEFAULT)
     nxt = bc.index[bc.index.get_loc(day) + 1]
-    assert cut.turnover.loc[nxt] < base.turnover.loc[nxt]       # the buy at a stale price is skipped
+    # The ranking on `day` cannot know the series ends there, so the name is still chosen...
+    assert name in cut.holdings.holdings.iloc[4].split(", ")
+    # ...but with no bar on the trade day the buy never happens (no trade at a stale price).
+    assert cut.turnover.loc[nxt] < base.turnover.loc[nxt]
 
 
 def test_vol_target_hits_target_on_a_book_with_changing_gross():

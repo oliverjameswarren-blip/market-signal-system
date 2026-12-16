@@ -5,7 +5,7 @@ from hypothesis import strategies as st
 
 from config import DEFAULT
 from data import simulate_ohlc
-from random_walk_test import run, zero_drift_data
+from random_walk_test import peek, run, zero_drift_data
 
 
 def test_zero_drift_prices_have_zero_expected_return():
@@ -42,8 +42,18 @@ def test_open_does_not_contain_the_days_move():
 def test_null_test_detects_a_planted_look_ahead():
     # Fast version of the positive control in random_walk_test.py (8 seeds instead of 100).
     base = DEFAULT.replace(COST_BPS=0)
-    leak = [run(s, base.replace(PEEK_DAYS=5))["Sharpe"] for s in range(1, 9)]
+    with peek(5):
+        leak = [run(s, base)["Sharpe"] for s in range(1, 9)]
     honest = [run(s, base)["Sharpe"] for s in range(1, 9)]
     t_leak = np.mean(leak) / (np.std(leak, ddof=1) / np.sqrt(8))
     t_honest = np.mean(honest) / (np.std(honest, ddof=1) / np.sqrt(8))
     assert t_leak > 10 and abs(t_honest) < 3
+
+
+def test_peek_leaves_the_real_code_untouched_afterwards():
+    import backtest
+    import strategies
+    before = (backtest.add_indicators, strategies.momentum_inputs)
+    with peek(3):
+        assert backtest.add_indicators is not before[0]
+    assert (backtest.add_indicators, strategies.momentum_inputs) == before

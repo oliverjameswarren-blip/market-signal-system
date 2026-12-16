@@ -14,7 +14,7 @@ def test_report_runs_on_the_logged_trials(tmp_path):
     trials = significance.main(out=str(out))
     assert len(trials) == 19
     text = out.read_text()
-    assert "best excl. hindsight" in text
+    assert "Deflated Sharpe of the best candidate" in text and "deflated vs 0.90" in text
     assert trials.loc[trials.hindsight, "universe"].eq("hindsight").all()
 
 

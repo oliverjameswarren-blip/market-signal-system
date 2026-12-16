@@ -42,11 +42,43 @@ def annual_sharpe_se(sr_annual: float, years: float, skew: float = 0.0, kurt: fl
     return sharpe_se(sr_annual / np.sqrt(periods), n, skew, kurt) * np.sqrt(periods)
 
 
+def sharpe_se_hac(returns: np.ndarray | pd.Series, lags: int | None = None) -> float:
+    """SE of the per-period Sharpe without assuming i.i.d. returns: delta method
+    on (mean, mean square) with a Newey-West covariance (Lo 2002, section 4).
+    Serial correlation in a slowly rebalanced book widens it; the i.i.d. formula
+    above does not see that."""
+    r = np.asarray(returns, dtype=float)
+    n = len(r)
+    mu, m2 = r.mean(), (r**2).mean()
+    sd = np.sqrt(m2 - mu**2)
+    u = np.column_stack([r - mu, r**2 - m2])
+    L = int(np.floor(4 * (n / 100) ** (2 / 9))) if lags is None else lags
+    S = u.T @ u / n
+    for k in range(1, L + 1):
+        g = u[k:].T @ u[:-k] / n
+        S += (1 - k / (L + 1)) * (g + g.T)
+    grad = np.array([m2 / sd**3, -mu / (2 * sd**3)])
+    return float(np.sqrt(grad @ S @ grad / n))
+
+
 def probabilistic_sharpe(sr_per_period: float, benchmark_sr: float, n: int,
                          skew: float = 0.0, kurt: float = 3.0) -> float:
-    """PSR: probability that the true per-period Sharpe exceeds benchmark_sr."""
-    se = sharpe_se(sr_per_period, n, skew, kurt)
+    """PSR: probability-style statistic that the true per-period Sharpe exceeds
+    benchmark_sr (a one-sided z test, not a posterior). Uses n - 1 as in Bailey &
+    Lopez de Prado (2012)."""
+    se = sharpe_se(sr_per_period, n - 1, skew, kurt)
     return float(st.norm.cdf((sr_per_period - benchmark_sr) / se))
+
+
+def min_track_record(sr_per_period: float, benchmark_sr: float, skew: float = 0.0, kurt: float = 3.0,
+                     confidence: float = 0.95) -> float:
+    """Minimum track record length (in periods) for PSR(benchmark_sr) to reach
+    `confidence` (Bailey & Lopez de Prado 2012). inf if SR <= benchmark."""
+    if sr_per_period <= benchmark_sr:
+        return float("inf")
+    z = st.norm.ppf(confidence)
+    v = 1 - skew * sr_per_period + (kurt - 1) / 4 * sr_per_period**2
+    return float(1 + v * (z / (sr_per_period - benchmark_sr)) ** 2)
 
 
 def expected_max_sharpe(n_trials: float, var_trials: float) -> float:

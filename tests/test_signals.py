@@ -23,8 +23,18 @@ def test_breakout_level_excludes_today():
     assert ind["breakout_level"].iloc[t] == df["High"].iloc[t - 10:t].max()
 
 
-def test_peek_injection_shifts_the_signal():
+def test_peek_shifts_the_breakout_signal_by_one_day():
+    import backtest
+    from random_walk_test import peek
     df = make_demo_data(["X"], n_days=600, seed=1)["X"]
     honest = add_indicators(df, DEFAULT)["entry_signal"]
-    leaky = add_indicators(df, DEFAULT.replace(PEEK_DAYS=1))["entry_signal"]
+    with peek(1):
+        leaky = backtest.add_indicators(df, DEFAULT)["entry_signal"]
     assert leaky.iloc[:-1].tolist() == honest.iloc[1:].tolist()
+
+
+def test_momentum_12_1_skips_the_latest_month():
+    from signals import momentum_12_1
+    idx = pd.bdate_range("2020-01-01", periods=300)
+    close = pd.Series(range(1, 301), index=idx, dtype=float)
+    assert momentum_12_1(close).iloc[-1] == close.iloc[-22] / close.iloc[-253] - 1

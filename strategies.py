@@ -13,8 +13,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from backtest import BookResult, run_backtest
+from backtest import BookResult, run_backtest, trades_frame
 from config import Config
+from signals import momentum_inputs
 
 
 def market_regime(bench_close: pd.Series, cfg: Config) -> pd.Series:
@@ -24,20 +25,21 @@ def market_regime(bench_close: pd.Series, cfg: Config) -> pd.Series:
 
 def drifting_portfolio(
     targets: pd.DataFrame, returns: pd.DataFrame, cost_bps: float
-) -> tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.DataFrame]:
     """Daily portfolio returns for a book rebalanced only on the rows of `targets`.
 
     targets: weights (rows = rebalance dates, already lagged to when the trade
     happens, at that day's close); NaN means "leave this name's drifted weight
     alone". Between rebalances weights drift with prices, and unallocated weight
     is cash at 0%. Cost is charged on |target - drifted|, the turnover actually
-    traded. Returns (net daily returns, daily turnover, end-of-day gross exposure)."""
+    traded. Returns (net daily returns, daily turnover, end-of-day weights)."""
     dates = returns.index
     targets = targets.reindex(columns=returns.columns)
     w = np.zeros(returns.shape[1])
     rets = returns.to_numpy()
     rebal = {dates.get_loc(d): targets.loc[d].to_numpy() for d in targets.index if d in dates}
-    port, turn, gross_exp = np.zeros(len(dates)), np.zeros(len(dates)), np.zeros(len(dates))
+    port, turn = np.zeros(len(dates)), np.zeros(len(dates))
+    weights = np.zeros(returns.shape)
     for i in range(len(dates)):
         gross = w @ rets[i]                       # P&L on yesterday's close weights
         port[i] = gross
@@ -47,8 +49,9 @@ def drifting_portfolio(
             turn[i] = np.abs(new - w).sum()
             port[i] = (1 + gross) * (1 - turn[i] * cost_bps / 10_000) - 1   # cost on today's NAV
             w = new
-        gross_exp[i] = w.sum()
-    return pd.Series(port, index=dates), pd.Series(turn, index=dates), pd.Series(gross_exp, index=dates)
+        weights[i] = w
+    return (pd.Series(port, index=dates), pd.Series(turn, index=dates),
+            pd.DataFrame(weights, index=dates, columns=returns.columns))
 
 
 def breakout_ensemble(data: dict[str, pd.DataFrame], bench_close: pd.Series, full_bench_close: pd.Series,
@@ -63,21 +66,24 @@ def breakout_ensemble(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
                           market_ok=market_ok, member=member) for w in cfg.BREAKOUT_WINDOWS]
     equity = sum(bk.equity for bk in books).rename("Strategy")
     long_value = sum(bk.gross * bk.equity for bk in books)
-    trades = pd.concat([bk.trades.assign(window=w) for bk, w in zip(books, cfg.BREAKOUT_WINDOWS, strict=True)
-                        if bk.trades is not None], ignore_index=True)
+    frames = [bk.trades.assign(window=w) for bk, w in zip(books, cfg.BREAKOUT_WINDOWS, strict=True)
+              if bk.trades is not None and not bk.trades.empty]
+    trades = (pd.concat(frames, ignore_index=True) if frames
+              else trades_frame([]).assign(window=pd.Series(dtype="int64")))
     return BookResult(equity=equity, gross=long_value / equity, trades=trades)
 
 
-def tradable_mask(closes: pd.DataFrame, member: pd.DataFrame | None) -> pd.DataFrame:
-    """True from a name's first to its last available close (and while it is a
-    universe member, if `member` is given). Leaving the mask triggers a sale."""
-    idx = closes.index.to_numpy()[:, None]
-    first = closes.apply(pd.Series.first_valid_index).to_numpy()[None, :]
-    last = closes.apply(pd.Series.last_valid_index).to_numpy()[None, :]
-    alive = pd.DataFrame((idx >= first) & (idx <= last), index=closes.index, columns=closes.columns)
-    if member is not None:
-        alive &= member.reindex(index=closes.index, columns=closes.columns, fill_value=False).astype(bool)
-    return alive
+def delist_days(closes: pd.DataFrame, grace: int) -> dict[str, pd.Timestamp]:
+    """For each name, the day it has gone `grace` trading days without a bar
+    (if that happens before the sample ends). Known on that day, not before."""
+    out = {}
+    idx = np.arange(len(closes))
+    for name, col in closes.items():
+        seen = np.maximum.accumulate(np.where(col.notna().to_numpy(), idx, -1))
+        hit = np.flatnonzero((seen >= 0) & (idx - seen == grace))
+        if len(hit):
+            out[name] = closes.index[hit[0]]
+    return out
 
 
 def defer_to_next_bar(targets: pd.DataFrame, has_bar: pd.DataFrame) -> pd.DataFrame:
@@ -106,19 +112,18 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     the TOP_N names with the highest 12-1 momentum that are above their own 200-day
     MA; otherwise cash. Decided at the close of month-end t, traded at the close of
     t+1, then left to drift until the next rebalance. A name with no bar on the
-    trade day is traded on its next bar. A held name that leaves the
-    tradable set (universe exit, or end of its price history) is sold at the next
-    close; after its last bar it is marked at its last close."""
+    trade day is traded on its next bar. A held name that leaves the universe is
+    sold at the next close; one with no bar for DELIST_GRACE days is written off
+    at its last close x (1 + DELIST_RETURN), as in the breakout engine."""
     dates = bench_close.index
     closes = pd.DataFrame({t: df["Close"] for t, df in data.items()}).reindex(dates)
-    tradable = tradable_mask(closes, member)
+    in_universe = (pd.DataFrame(True, index=dates, columns=closes.columns) if member is None else
+                   member.reindex(index=dates, columns=closes.columns, fill_value=False).astype(bool))
     # Indicators on each name's own bars, then aligned to trading days: a missing
     # bar must not blank a 200-day average for the next 200 days.
     mom_cols, trend_cols = {}, {}
     for t, df in data.items():
-        c = df["Close"].shift(-cfg.PEEK_DAYS) if cfg.PEEK_DAYS else df["Close"]   # PEEK_DAYS: positive control only
-        mom_cols[t] = c.shift(21) / c.shift(252) - 1
-        trend_cols[t] = c > c.rolling(cfg.SLOW_MA).mean()
+        mom_cols[t], trend_cols[t] = momentum_inputs(df["Close"], cfg)
     momentum = pd.DataFrame(mom_cols).reindex(dates)
     above_trend = pd.DataFrame(trend_cols).reindex(dates, fill_value=False).astype(bool)
     regime = market_regime(full_bench_close, cfg).reindex(dates, fill_value=False).astype(bool)
@@ -128,7 +133,7 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     for d in month_ends:
         w = pd.Series(0.0, index=closes.columns)
         if regime.at[d]:
-            ok = above_trend.loc[d] & momentum.loc[d].notna() & tradable.loc[d]
+            ok = above_trend.loc[d] & momentum.loc[d].notna() & in_universe.loc[d]
             top = momentum.loc[d][ok].nlargest(cfg.MOMENTUM_TOP_N).index
             w[top] = 1.0 / cfg.MOMENTUM_TOP_N           # unfilled slots stay in cash
         rows[d] = w
@@ -140,9 +145,14 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     targets.index = pd.DatetimeIndex(nxt.loc[targets.index])
     targets = defer_to_next_bar(targets, closes.notna())
 
-    # Forced exits: a held name not tradable at t's close is sold at t+1's close.
+    # Forced exits: a held name out of the universe at t's close is sold at t+1's
+    # close; a name gone DELIST_GRACE days is sold (written off) that day.
+    delisted = delist_days(closes, cfg.DELIST_GRACE)
+    gone = pd.DataFrame(False, index=dates, columns=closes.columns)
+    for name, day in delisted.items():
+        gone.loc[day:, name] = True
     held = targets.reindex(dates).ffill().fillna(0.0) > 0
-    exits = held & ~tradable.shift(1, fill_value=True)
+    exits = held & (~in_universe.shift(1, fill_value=True) | gone)
     first_exit = exits & ~exits.shift(1, fill_value=False)
     if first_exit.to_numpy().any():
         exit_rows = pd.DataFrame(np.nan, index=dates, columns=closes.columns).where(~first_exit, 0.0)
@@ -153,7 +163,10 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     # Returns against the last available close: a missing bar books 0 that day and
     # the whole move on the next bar, instead of dropping it.
     returns = closes.ffill().pct_change(fill_method=None).fillna(0.0)
-    port, turnover, gross = drifting_portfolio(targets, returns, cfg.COST_BPS)
+    for name, day in delisted.items():
+        returns.loc[day, name] = cfg.DELIST_RETURN
+    port, turnover, weights = drifting_portfolio(targets, returns, cfg.COST_BPS)
+    gross = weights.sum(axis=1)
     equity = (cfg.INITIAL_CAPITAL * (1 + port).cumprod()).rename("Strategy")
 
     log = decisions[decisions.sum(axis=1) > 0].apply(lambda r: ", ".join(r[r > 0].index), axis=1)
@@ -162,22 +175,11 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
 
 
 def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
-    """Scale the book's positions by L so its annualised volatility is about VOL_TARGET.
-
-    L = target / sigma, where sigma is the book's realised vol over the invested
-    days (gross > 5%) among the last VOL_LOOKBACK, capped at MAX_LEVERAGE. For a
-    part-cash book this is above its all-days vol, so L is conservative. Using the book's returns (rather than
-    return per unit of exposure) keeps the book's own sizing: a breakout book that
-    is mostly cash is not levered up just because it is empty.
-
-    Timing: L for day t uses returns to close t-2 and is set at close t-1, so the
-    overlay, like the books, acts one bar after the information it uses.
-    L multiplies positions and the book's own gross is at most 1, so overlay gross
-    never exceeds MAX_LEVERAGE. L only moves when the target is more than VOL_BAND
-    from it. Costs: the book's trades are already in its return; the overlay pays
-    |L_t - L_{t-1}| * g_{t-1} plus borrow on exposure above 100% of equity. Holding
-    L constant between changes is treated as costless (in practice it implies small
-    daily rebalancing, about L(L-1) |r| g)."""
+    """Scale positions by L = VOL_TARGET / sigma, capped at MAX_LEVERAGE, where sigma
+    is the book's realised vol on its invested days (gross > 5%) in the last
+    VOL_LOOKBACK. L for day t uses returns to t-2 and moves only when the target is
+    more than VOL_BAND away. L = 1 until VOL_LOOKBACK // 3 invested days exist.
+    Overlay costs: |dL| x gross traded, plus borrow above 100% gross."""
     r = book.equity.pct_change().fillna(0.0)
     g = book.gross.reindex(r.index).ffill().fillna(0.0)
     g_lag = g.shift(1).fillna(0.0)
@@ -210,10 +212,9 @@ def blend_with_core(book: BookResult, bench_close: pd.Series, cfg: Config) -> Bo
     month_ends = returns.groupby(returns.index.to_period("M")).tail(1).index[:-1]  # last row may be mid-month
     targets = pd.DataFrame({"strategy": 1 - cfg.CORE_WEIGHT, "spy": cfg.CORE_WEIGHT},
                            index=returns.index[:1].append(month_ends).unique())
-    port, _, _ = drifting_portfolio(targets, returns, cfg.COST_BPS)
+    port, _, w = drifting_portfolio(targets, returns, cfg.COST_BPS)
     equity = (book.equity.iloc[0] * (1 + port).cumprod()).rename("Strategy")
-    # Approximate gross: strategy share (at target weight) times its exposure, plus the core.
-    gross = (1 - cfg.CORE_WEIGHT) * book.gross + cfg.CORE_WEIGHT
+    gross = w["strategy"] * book.gross.reindex(w.index).fillna(0.0) + w["spy"]
     return BookResult(equity=equity, gross=gross, trades=book.trades, holdings=book.holdings)
 
 

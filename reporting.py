@@ -11,7 +11,8 @@ import pandas as pd
 
 from config import Config
 
-EXPERIMENT_LOG = Path("results/experiments.csv")
+RESULTS = Path(__file__).resolve().parent / "results"
+EXPERIMENT_LOG = RESULTS / "experiments.csv"
 
 
 def print_table(title: str, rows: dict | pd.DataFrame) -> None:

@@ -8,8 +8,9 @@ Timing:
   - every fill pays COST_BPS per side
   - a ticker with no bar on a day (pre-listing, halt) cannot be traded that day;
     open positions are valued at the last close
-  - a position whose price history ends (delisting, data gap to the end of the
-    sample) is sold at its last close, so capital is never stranded
+  - a held name with no bar for DELIST_GRACE trading days is treated as delisted
+    and closed at its last close x (1 + DELIST_RETURN). The engine only learns this
+    as the days pass; it never looks at where a price series ends.
 """
 from __future__ import annotations
 
@@ -77,15 +78,15 @@ def run_backtest(
     tickers = list(data)
     col_of = {t: k for k, t in enumerate(tickers)}
     cols = ["Open", "Low", "Close", "atr", "sma_fast", "momentum"]
-    arr, has_bar, signal, mark, last_bar = {}, {}, {}, {}, {}
+    arr, has_bar, signal, mark, last_seen = {}, {}, {}, {}, {}
     for t in tickers:
         x = add_indicators(data[t], cfg, breakout_days).reindex(dates)
         arr[t] = {c: x[c].to_numpy(dtype=float) for c in cols}
         has_bar[t] = x["Open"].notna().to_numpy()
-        bars = np.flatnonzero(has_bar[t])
-        last_bar[t] = int(bars[-1]) if len(bars) else -1
-        signal[t] = x["entry_signal"].astype("boolean").fillna(False).to_numpy(dtype=bool)  # nullable: no downcast
+        signal[t] = x["entry_signal"].astype("boolean").fillna(False).to_numpy(dtype=bool)
         mark[t] = x["Close"].ffill().to_numpy(dtype=float)   # valuation only; never traded on
+        # index of the most recent bar on or before each day
+        last_seen[t] = np.maximum.accumulate(np.where(has_bar[t], np.arange(len(dates)), -1))
     mem = None if member is None else member.reindex(index=dates, columns=tickers, fill_value=False).to_numpy(bool)
     mkt = None if market_ok is None else market_ok.reindex(dates).fillna(True).to_numpy(bool)
     cost = cfg.COST_BPS / 10_000
@@ -128,7 +129,7 @@ def run_backtest(
             outlay = shares * o * (1 + cost)
             if shares > 0 and outlay <= cash:
                 cash -= outlay
-                positions[t] = Position(shares, o, stop, o, d, outlay, shares * (o - stop))
+                positions[t] = Position(shares, o, stop, -np.inf, d, outlay, shares * (o - stop))
         pending_buys = []
 
         # 2. Intraday stops
@@ -136,9 +137,9 @@ def run_backtest(
             if has_bar[t][i] and arr[t]["Low"][i] <= positions[t].stop:
                 close_position(t, min(arr[t]["Open"][i], positions[t].stop), d, "stop")
 
-        # 3. Close: liquidate names whose history ends today, update stops, queue orders
-        for t in [t for t in positions if last_bar[t] == i and i < len(dates) - 1]:
-            close_position(t, arr[t]["Close"][i], d, "data ended")
+        # 3. Close: write off names gone too long, update stops, queue orders
+        for t in [t for t in positions if i - last_seen[t][i] == cfg.DELIST_GRACE]:
+            close_position(t, mark[t][i] * (1 + cfg.DELIST_RETURN), d, "delisted")
             pending_sells.pop(t, None)
         for t, p in positions.items():
             if not has_bar[t][i]:
@@ -164,8 +165,18 @@ def run_backtest(
     return BookResult(
         equity=pd.Series(equity_curve, index=dates, name="Strategy"),
         gross=pd.Series(gross_curve, index=dates),
-        trades=pd.DataFrame([asdict(tr) for tr in trades], columns=TRADE_COLUMNS),
+        trades=trades_frame(trades),
     )
+
+
+def trades_frame(trades: list[Trade]) -> pd.DataFrame:
+    """Trades as a DataFrame with fixed dtypes, so an empty book concatenates
+    cleanly with a non-empty one."""
+    df = pd.DataFrame([asdict(tr) for tr in trades], columns=TRADE_COLUMNS)
+    df = df.astype({c: "float64" for c in ("entry", "exit", "pnl", "R")}).astype({"ticker": str, "reason": str})
+    for c in ("entry_date", "exit_date"):
+        df[c] = pd.to_datetime(df[c])
+    return df
 
 
 def performance(equity: pd.Series, benchmark_close: pd.Series) -> dict[str, float]:

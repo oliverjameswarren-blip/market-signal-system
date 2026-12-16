@@ -10,8 +10,7 @@ significance tests that account for how many variants were tried.
 
 The main finding is negative. In the v0.1 real-data runs, with the stock list
 chosen with hindsight (today's largest companies), momentum's 2014-21 Sharpe was
-1.07. On a list fixed
-in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
+1.07. On a list fixed in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
 0.90 for SPY. All six variants on both of those universes had negative alpha
 against SPY.
 
@@ -31,26 +30,22 @@ Annualised Sharpe ratios, risk-free rate 0 (3-month T-bills averaged under 1% a
 year over 2014-21). *Half SPY; v0.1 rebalanced it daily at no cost.
 
 **Against SPY.** One Sharpe from 8 years of daily data has a standard error of
-about 0.35. The SE of a *difference* between two Sharpes shrinks with the
-correlation rho of the two return series (Jobson-Korkie/Memmel). The log records
-each run's beta and volatility, so rho = beta x vol_SPY / vol: 0.63 for momentum
-on the 2014 list and 0.62 on the Dow. That gives an SE of about 0.31 for
-(momentum - SPY), so the shortfalls are z = -1.5 and -1.2: underperformance is
-likely but not significant at 5% (the z-scores assume i.i.d. normal returns).
-The alpha regression is more direct: all 12 non-hindsight runs have negative
-alpha. Leaving out the vol-target rows, which v0.1 computed wrongly, the
-information ratios run from -0.36 to -0.02. SPY's Sharpe and vol (0.898, 0.170)
-are taken from the v0.1 result files.
+about 0.35. The SE of a *difference* of two Sharpes shrinks with their
+correlation (Jobson-Korkie/Memmel); from the logged beta and vol, rho = 0.63 for
+momentum on the 2014 list and 0.62 on the Dow, so SE(momentum - SPY) is about
+0.31 and the shortfalls are z = -1.5 and -1.2. Alpha t-statistics for the 12
+non-hindsight runs range from -1.4 to -0.1. Nothing here is significant: the
+honest summary is "no evidence of alpha", not "significant underperformance".
+These SEs assume i.i.d. returns; `stats.sharpe_se_hac` drops that assumption
+and will be used once return series are saved (v0.1 did not save them).
 
-**Selection.** `results/experiments.csv` logs 19 distinct trials (18
-configurations; the hindsight ensemble was run twice, under different code). The
-best hindsight result (1.07) has a deflated Sharpe of 0.90 against zero with the
-19 trials treated as independent, and 0.92 with N reduced for the correlation
-the trials share through SPY (rho_i x rho_j: a one-factor approximation, and a
-lower bound if residual correlations are non-negative, which is likely for
-variants of the same book). Deflating the information ratio instead, the best hindsight
-result scores 0.54-0.76 and the best non-hindsight result (IR -0.02) under 0.1.
-Full tables: [`results/significance.txt`](results/significance.txt).
+**Selection.** `results/experiments.csv` logs 19 distinct trials. The hindsight
+runs count towards N but are not a candidate. The best candidate (50% SPY core
+on the 2014 list, Sharpe 0.81) has a deflated Sharpe of 0.81-0.91 against 0,
+but 0.05-0.12 against SPY's 0.90, which is the bar a long-only book has to
+clear. Deflating the information ratio gives 0.22-0.30 for the best candidate.
+The spread of the trial Sharpes alone implies an average correlation between
+trials of at least 0.45. Full tables: [`results/significance.txt`](results/significance.txt).
 
 Breakout's base rule returned 1.5% a year on the 2014 list and 1.0% on the Dow
 (beta 0.18 and 0.25), with drawdowns of 15% and 20% against SPY's 34%: low
@@ -61,7 +56,9 @@ market exposure, not alpha.
 `random_walk_test.py` runs both rules unchanged on 100 simulated 20-stock
 markets with zero expected return. A rule using only past data has zero expected
 gross P&L there. As a positive control, the same runs are repeated with signals
-allowed to see 1 or 5 days of future prices (`Config.PEEK_DAYS`).
+allowed to see 1 or 5 days of future prices. The leak is planted from outside
+the strategy code (`random_walk_test.peek` swaps in leaky signal functions), so
+nothing in the live code paths exists only for the test.
 
 | Rule | Case | Mean Sharpe | t (100 seeds) |
 |---|---|---|---|
@@ -74,8 +71,9 @@ allowed to see 1 or 5 days of future prices (`Config.PEEK_DAYS`).
 | Momentum | 1-day peek, 10 bp | -0.03 | -1.0 |
 | Momentum | 5-day peek, 10 bp | 0.26 | 9.2 |
 
-At zero cost neither rule differs from zero; with costs both lose about their
-trading costs. Breakout's planted leaks are caught by a wide margin. Momentum's are
+At zero cost neither rule differs from zero. The paired 0 bp vs 10 bp runs (same
+seeds) differ by 0.10 for breakout and 0.04 for momentum, so the losses with
+costs are the costs. Breakout's planted leaks are caught by a wide margin. Momentum's are
 weak by construction: it trades at the close after its decision, so a 1-day peek
 only reveals the price it then trades at, and 12-1 momentum skips the latest
 month, so a 5-day peek reaches only the 200-day trend filter, not the ranking.
@@ -107,7 +105,7 @@ Two earlier versions of the simulator were wrong:
 | Between trades | shares held | weights drift with prices |
 | Costs | 10 bp per side on every fill | 10 bp on traded weight, \|target - drifted\| |
 | Missing bar | no trading; marked at last close | a trade due that day is done on the name's next bar; the move is booked on the next bar; indicators use the name's own bars (a forced exit still sells at the last price) |
-| Price history ends | sold at the last close (optimistic, see below) | sold at the next close, at the last price |
+| No bar for 5 days | written off at last close x (1 - 30%) | same |
 | Universe exit | sold at the next open | sold at the next close |
 | Risk-free rate | 0 (overstates Sharpe when rates are high) | 0 |
 
@@ -115,9 +113,11 @@ The two books use different execution times. Breakout signals come from the dail
 bar and can fill at the next open; the momentum ranking is a month-end portfolio
 decision and is modelled with a full day of implementation lag.
 
-Selling at the last close when a price history ends uses the knowledge that no
-further bar is coming. For a cash takeover that is close to reality; for a
-bankruptcy or a delisting after a gap it overstates the exit price.
+Neither engine looks at where a price series ends. A name that stops trading is
+treated as a halt for 5 trading days, then written off at its last close less
+30% (Shumway 1997's average for performance delistings). For a cash takeover the
+true figure is near zero or positive, so this errs against the strategy. Before
+v0.6 the engines sold at the last close because they knew the series ended there.
 
 Vol targeting (`apply_vol_target`) multiplies the book's positions by L =
 target / (book's realised vol over its invested days in the last 60), capped at 1.5, so total gross stays
@@ -130,8 +130,7 @@ reachable under the cap; the overlay mostly just levers the book 1.5x.
 Prices are Yahoo Finance split- and dividend-adjusted. Look-ahead is checked two
 ways: every variant is recomputed on truncated data and must reproduce the same
 history (`tests/test_strategies.py`, `tests/test_backtest.py`,
-`tests/test_signals.py`), and by the null test above. Neither can catch the
-end-of-history exit described above, which is a modelling assumption.
+`tests/test_signals.py`), and by the null test above.
 
 ## Known gaps
 
@@ -147,8 +146,12 @@ end-of-history exit described above, which is a modelling assumption.
 - 20-30 large caps with five held is concentrated stock-picking, not the
   academic momentum factor. Point-in-time S&P 500 membership with decile
   portfolios is the next test.
-- No factor model beyond the market, no regime split, and a flat cost model with
-  no market impact.
+- No factor model beyond the market (momentum should be tested against UMD), no
+  regime split, and a flat cost model with no market impact.
+- Return series were not saved in v0.1, so the significance report assumes
+  normal i.i.d. returns and uses one-factor bounds on the trial correlation.
+  Saving them (`results/dev_returns*.csv`) allows empirical skew/kurtosis, the
+  HAC Sharpe SE and a measured correlation matrix.
 - The demo data (`--demo`) is a one-factor simulation for exercising the code.
   Each stock has a fixed drift, which is exactly what momentum exploits, so demo
   momentum shows positive alpha by construction.
@@ -157,7 +160,7 @@ end-of-history exit described above, which is a modelling assumption.
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 68 tests, offline, ~20 s
+pytest -q                         # 81 tests, offline, ~15 s
 python random_walk_test.py        # null test and positive control, ~10 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data
@@ -172,7 +175,7 @@ python main.py scan --equity 25000       # today's signals (news / Form 4 filter
 | `strategies.py` | momentum ranking, drifting-weight portfolio, ensemble, vol target, SPY core blend |
 | `signals.py`, `risk.py` | indicators and entry rule; stops and sizing |
 | `universe.py` | point-in-time Dow membership, 2013-26 |
-| `stats.py` | Sharpe SE (Lo/Mertens), PSR, deflated Sharpe, stationary bootstrap, Jobson-Korkie/Memmel, Newey-West alpha, Holm |
+| `stats.py` | Sharpe SE (Mertens, and HAC), PSR, minimum track record, deflated Sharpe, stationary bootstrap, Jobson-Korkie/Memmel, Newey-West alpha, Holm |
 | `data.py` | Yahoo download; OHLC simulator |
 | `random_walk_test.py`, `significance.py` | null test; significance of logged results |
 | `reporting.py`, `main.py` | tables, charts, experiment log; CLI |

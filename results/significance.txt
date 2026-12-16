@@ -1,50 +1,50 @@
 Development period 2014-21: 2015 NYSE trading days (8.00 years); 19 distinct logged trials (repeat runs removed)
 SPY: Sharpe 0.898, vol 0.17 (results/real_data_v1/*.txt). rho = beta * vol_SPY / vol.
 
-            time                  name  universe  dev Sharpe    SE  P(SR>0)   rho  SR - SPY  SE diff      z     IR
-2026-10-07 21:57  1. Original breakout hindsight       0.722 0.354    0.979 0.441    -0.176    0.374 -0.469  0.363
-2026-10-07 21:57 2. Ensemble 20/55/100 hindsight       0.776 0.354    0.986 0.459    -0.122    0.368 -0.331  0.409
-2026-10-07 21:57      3. Market filter hindsight       0.718 0.354    0.979 0.434    -0.180    0.377 -0.478  0.364
-2026-10-07 21:57   4. Momentum ranking hindsight       1.069 0.354    0.999 0.547     0.171    0.337  0.507  0.690
-2026-10-07 21:57     5. Vol target 15% hindsight       0.608 0.354    0.957 0.438    -0.290    0.375 -0.773  0.239
-2026-10-07 21:57       6. 50% S&P core hindsight       0.969 0.354    0.997 0.919     0.071    0.142  0.496  0.364
-2026-10-07 22:20 2. Ensemble 20/55/100 hindsight       0.788 0.354    0.987 0.460    -0.110    0.368 -0.300  0.423
-2026-10-07 22:21  1. Original breakout    static       0.247 0.354    0.757 0.435    -0.651    0.376 -1.731 -0.161
-2026-10-07 22:21 2. Ensemble 20/55/100    static       0.263 0.354    0.771 0.454    -0.635    0.370 -1.719 -0.164
-2026-10-07 22:21      3. Market filter    static       0.221 0.354    0.734 0.428    -0.677    0.379 -1.788 -0.180
-2026-10-07 22:21   4. Momentum ranking    static       0.446 0.354    0.896 0.630    -0.452    0.305 -1.484 -0.154
-2026-10-07 22:21     5. Vol target 15%    static       0.028 0.354    0.532 0.435    -0.870    0.376 -2.313 -0.403
-2026-10-07 22:21       6. 50% S&P core    static       0.806 0.354    0.989 0.952    -0.092    0.110 -0.838 -0.161
-2026-11-18 19:00  1. Original breakout      djia       0.161 0.354    0.676 0.486    -0.737    0.359 -2.053 -0.315
-2026-11-18 19:00 2. Ensemble 20/55/100      djia       0.281 0.354    0.786 0.502    -0.617    0.353 -1.748 -0.197
-2026-11-18 19:00      3. Market filter      djia       0.112 0.354    0.624 0.474    -0.786    0.363 -2.165 -0.356
-2026-11-18 19:00   4. Momentum ranking      djia       0.544 0.354    0.938 0.623    -0.354    0.307 -1.152 -0.020
-2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354    0.495 0.490    -0.903    0.357 -2.525 -0.510
-2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354    0.981 0.940    -0.161    0.123 -1.312 -0.314
+            time                  name  universe  dev Sharpe    SE  PSR(0)   rho  SR - SPY  SE diff      z     IR  alpha t
+2026-10-07 21:57  1. Original breakout hindsight       0.722 0.354   0.979 0.441    -0.176    0.374 -0.469  0.363    1.027
+2026-10-07 21:57 2. Ensemble 20/55/100 hindsight       0.776 0.354   0.986 0.459    -0.122    0.368 -0.331  0.409    1.157
+2026-10-07 21:57      3. Market filter hindsight       0.718 0.354   0.979 0.434    -0.180    0.377 -0.478  0.364    1.030
+2026-10-07 21:57   4. Momentum ranking hindsight       1.069 0.354   0.999 0.547     0.171    0.337  0.507  0.690    1.952
+2026-10-07 21:57     5. Vol target 15% hindsight       0.608 0.354   0.957 0.438    -0.290    0.375 -0.773  0.239    0.676
+2026-10-07 21:57       6. 50% S&P core hindsight       0.969 0.354   0.997 0.919     0.071    0.142  0.496  0.364    1.028
+2026-10-07 22:20 2. Ensemble 20/55/100 hindsight       0.788 0.354   0.987 0.460    -0.110    0.368 -0.300  0.423    1.195
+2026-10-07 22:21  1. Original breakout    static       0.247 0.354   0.757 0.435    -0.651    0.376 -1.731 -0.161   -0.455
+2026-10-07 22:21 2. Ensemble 20/55/100    static       0.263 0.354   0.771 0.454    -0.635    0.370 -1.719 -0.164   -0.464
+2026-10-07 22:21      3. Market filter    static       0.221 0.354   0.734 0.428    -0.677    0.379 -1.788 -0.180   -0.508
+2026-10-07 22:21   4. Momentum ranking    static       0.446 0.354   0.896 0.630    -0.452    0.305 -1.484 -0.154   -0.435
+2026-10-07 22:21     5. Vol target 15%    static       0.028 0.354   0.532 0.435    -0.870    0.376 -2.313 -0.403   -1.141
+2026-10-07 22:21       6. 50% S&P core    static       0.806 0.354   0.989 0.952    -0.092    0.110 -0.838 -0.161   -0.455
+2026-11-18 19:00  1. Original breakout      djia       0.161 0.354   0.675 0.486    -0.737    0.359 -2.053 -0.315   -0.891
+2026-11-18 19:00 2. Ensemble 20/55/100      djia       0.281 0.354   0.786 0.502    -0.617    0.353 -1.748 -0.197   -0.556
+2026-11-18 19:00      3. Market filter      djia       0.112 0.354   0.624 0.474    -0.786    0.363 -2.165 -0.356   -1.008
+2026-11-18 19:00   4. Momentum ranking      djia       0.544 0.354   0.938 0.623    -0.354    0.307 -1.152 -0.020   -0.056
+2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354   0.495 0.490    -0.903    0.357 -2.525 -0.510   -1.442
+2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354   0.981 0.940    -0.161    0.123 -1.312 -0.314   -0.887
 
-Non-hindsight trials: 12 of 12 have negative alpha; IR range -0.51 to -0.02; z vs SPY range -2.52 to -0.84.
+Non-hindsight trials: alpha t from -1.44 to -0.06 (none significant; 12 correlated negative signs are not 12 pieces of evidence); z vs SPY from -2.52 to -0.84.
 
-Deflated Sharpe (vs 0) of the best trial. N_eff = rho + (1 - rho) N for average pairwise
-trial correlation rho. 'SPY factor only' is a lower bound from the trials' SPY correlations;
-variants of one book share far more than that, so the true N_eff is lower still.
+How correlated are the trials? Two lower bounds on the average pairwise correlation:
+  0.31 from common SPY exposure alone (corr(i, j) >= rho_i rho_j)
+  0.45 from the spread of the non-hindsight Sharpes (rho >= 1 - n var)
+Variants of one book share far more than either, so the true N_eff is lower still.
 
-           candidate                           trial  dev Sharpe               avg corr  N_eff  E[max | no skill]  deflated
-        best overall 4. Momentum ranking (hindsight)       1.069        0 (independent) 19.000              0.619     0.898
-        best overall 4. Momentum ranking (hindsight)       1.069 0.31 (SPY factor only) 13.483              0.567     0.922
-        best overall 4. Momentum ranking (hindsight)       1.069                   0.75  5.500              0.412     0.968
-best excl. hindsight        6. 50% S&P core (static)       0.806        0 (independent) 19.000              0.619     0.702
-best excl. hindsight        6. 50% S&P core (static)       0.806 0.31 (SPY factor only) 13.483              0.567     0.750
-best excl. hindsight        6. 50% S&P core (static)       0.806                   0.75  5.500              0.412     0.867
+Deflated Sharpe of the best candidate (hindsight runs excluded as candidates and from the
+variance, but counted in N). N_eff = rho + (1 - rho) N.
 
-Deflated information ratio (alpha over SPY) of the best trial:
+                   trial  dev Sharpe               avg corr  N_eff  E[max | no skill]  deflated vs 0  deflated vs 0.90
+6. 50% S&P core (static)       0.806        0 (independent) 19.000              0.492          0.812             0.049
+6. 50% S&P core (static)       0.806 0.31 (SPY factor only) 13.483              0.451          0.842             0.063
+6. 50% S&P core (static)       0.806                   0.75  5.500              0.328          0.912             0.118
 
-           candidate                           trial     IR               avg corr  N_eff  E[max | no skill]  deflated
-        best overall 4. Momentum ranking (hindsight)  0.690        0 (independent) 19.000              0.656     0.538
-        best overall 4. Momentum ranking (hindsight)  0.690 0.31 (SPY factor only) 13.483              0.601     0.599
-        best overall 4. Momentum ranking (hindsight)  0.690                   0.75  5.500              0.437     0.763
-best excl. hindsight      4. Momentum ranking (djia) -0.020        0 (independent) 19.000              0.656     0.028
-best excl. hindsight      4. Momentum ranking (djia) -0.020 0.31 (SPY factor only) 13.483              0.601     0.040
-best excl. hindsight      4. Momentum ranking (djia) -0.020                   0.75  5.500              0.437     0.098
+Deflated information ratio (alpha over SPY) of the best candidate:
+
+                     trial     IR               avg corr  N_eff  E[max | no skill]  deflated vs 0
+4. Momentum ranking (djia) -0.020        0 (independent) 19.000              0.256          0.218
+4. Momentum ranking (djia) -0.020 0.31 (SPY factor only) 13.483              0.234          0.236
+4. Momentum ranking (djia) -0.020                   0.75  5.500              0.170          0.296
 
 The hindsight runs stay in N (they were tried) but are not a candidate result: their
 universe was chosen with knowledge of 2014-21 performance.
+Not counted in N: unlogged development choices (the 55-day and 12-1 windows, simulator
+iterations). The deflated figures are therefore upper bounds.
