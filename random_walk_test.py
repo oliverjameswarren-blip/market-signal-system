@@ -7,7 +7,7 @@ gross P&L on a martingale, so at zero cost the mean Sharpe across seeds should b
 indistinguishable from 0, and with costs it should be negative.
 
 Positive control: the same runs with a leak planted from outside the strategy
-code (`peek`): signals see 1 or 5 days of future prices. The test is only
+code (`peek`): signals see 1, 5 or 25 days of future prices. The test is only
 informative if it flags the planted leaks. (Momentum trades at the close after its decision, so a 1-day
 peek only shows it the price it then trades at; it should not be detectable.)
 
