@@ -11,9 +11,9 @@ from strategies import (
     blend_with_core,
     breakout_ensemble,
     build_strategy,
-    delist_days,
     drifting_portfolio,
     momentum_rotation,
+    write_off_days,
 )
 
 
@@ -112,12 +112,46 @@ def test_momentum_writes_off_a_name_whose_data_stops():
     assert not later.str.contains(name).any()
 
 
-def test_delist_days_waits_for_the_grace_period():
-    idx = pd.bdate_range("2020-01-01", periods=12)
-    closes = pd.DataFrame({"halt": [1, 1, np.nan, np.nan, 1, 1, 1, 1, 1, 1, 1, 1],
-                           "gone": [1, 1, 1, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan],
-                           "late": [np.nan] * 9 + [1, 1, 1]}, index=idx)
-    assert delist_days(closes, grace=5) == {"gone": idx[7]}     # last bar idx[2], + 5 bars
+def test_write_off_days_wait_for_the_grace_period():
+    idx = pd.bdate_range("2020-01-01", periods=20)
+    nan = np.nan
+    closes = pd.DataFrame({"halt": [1, 1, nan, nan, 1] + [1] * 15,
+                           "gone": [1, 1, 1] + [nan] * 17,
+                           "back": [1] + [nan] * 7 + [1] * 2 + [nan] * 6 + [1] * 4,
+                           "late": [nan] * 9 + [1] * 11}, index=idx)
+    w = write_off_days(closes, grace=5)
+    assert w.index[w["gone"]].tolist() == [idx[7]]                # last bar idx[2], + 5 bars
+    assert not w["halt"].any() and not w["late"].any()
+    assert w.index[w["back"]].tolist() == [idx[5], idx[14]]       # one write-off per long gap
+
+
+def test_momentum_can_buy_a_name_again_after_a_long_halt():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    name = base.holdings.holdings.iloc[2].split(", ")[0]
+    day = base.holdings["index"].iloc[2]
+    k = data[name].index.get_loc(day)
+    halted = data[name].drop(data[name].index[k - 40:k - 30])    # 10-day gap a month earlier
+    book = momentum_rotation({**data, name: halted}, bc, full, DEFAULT)
+    after = book.holdings[book.holdings["index"] > day].holdings
+    assert after.str.contains(name).any()
+    # and when it is chosen it is really bought: gross stays fully invested after a later rebalance
+    late = book.holdings["index"].iloc[-3]
+    assert book.gross.loc[late:].iloc[2:20].min() > 0.75
+
+
+def test_momentum_universe_exit_on_a_day_without_a_bar_waits_for_the_next_bar():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    name = base.holdings.holdings.iloc[0].split(", ")[0]
+    trade_day = base.turnover[base.turnover > 0].index[0]
+    leave = bc.index[bc.index.get_loc(trade_day) + 10]
+    sell_day, next_bar = bc.index[bc.index.get_loc(leave) + 1], bc.index[bc.index.get_loc(leave) + 3]
+    holed = data[name].drop([sell_day, bc.index[bc.index.get_loc(leave) + 2]])
+    member = pd.DataFrame(True, index=bc.index, columns=list(data))
+    member.loc[leave:, name] = False
+    book = momentum_rotation({**data, name: holed}, bc, full, DEFAULT, member)
+    assert book.turnover.loc[sell_day] == 0 and book.turnover.loc[next_bar] > 0
 
 
 def test_ensemble_equity_is_the_sum_of_its_sub_books_and_survives_an_idle_window():

@@ -1,13 +1,15 @@
 Zero-drift null test: 100 seeds x 3000 days x 20 stocks, OHLC from data.simulate_ohlc (overnight gap + 32-step intraday path).
-'peek' rows are the positive control: signals see 1 or 5 days of future prices.
+'peek' rows are the positive control: signals see 1, 5 or 25 days of future prices.
 
-                           mean_sharpe  sd_sharpe  mean_cagr  runs    se  t_stat   MDE
-variant  case                                                                         
-Breakout null, 10bp             -0.068      0.299     -0.005   100 0.030  -2.287 0.084
-Momentum null, 10bp             -0.034      0.286     -0.008   100 0.029  -1.174 0.080
-Breakout null, 0bp               0.036      0.295      0.001   100 0.030   1.236 0.083
-Momentum null, 0bp               0.010      0.285     -0.003   100 0.028   0.350 0.080
-Breakout 1-day peek, 10bp        0.982      0.256      0.064   100 0.026  38.293 0.072
-Momentum 1-day peek, 10bp       -0.030      0.286     -0.007   100 0.029  -1.047 0.080
-Breakout 5-day peek, 10bp        2.592      0.245      0.194   100 0.024 105.876 0.069
-Momentum 5-day peek, 10bp        0.264      0.287      0.022   100 0.029   9.181 0.080
+                            mean_sharpe  sd_sharpe  mean_cagr  runs    se  t_stat   MDE
+variant  case                                                                          
+Breakout null, 10bp              -0.068      0.299     -0.005   100 0.030  -2.266 0.084
+Momentum null, 10bp              -0.034      0.286     -0.008   100 0.029  -1.174 0.080
+Breakout null, 0bp                0.037      0.295      0.001   100 0.030   1.259 0.083
+Momentum null, 0bp                0.010      0.285     -0.003   100 0.028   0.350 0.080
+Breakout 1-day peek, 10bp         0.983      0.257      0.064   100 0.026  38.212 0.072
+Momentum 1-day peek, 10bp        -0.030      0.286     -0.007   100 0.029  -1.047 0.080
+Breakout 5-day peek, 10bp         2.594      0.246      0.194   100 0.025 105.602 0.069
+Momentum 5-day peek, 10bp         0.264      0.287      0.022   100 0.029   9.181 0.080
+Breakout 25-day peek, 10bp        2.026      0.264      0.143   100 0.026  76.865 0.074
+Momentum 25-day peek, 10bp        1.568      0.324      0.167   100 0.032  48.438 0.091

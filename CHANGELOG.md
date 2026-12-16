@@ -9,10 +9,34 @@ experiment log has runs from 7 Oct and 18 Nov) but only put under git on
 16 Dec 2026, when v0.1-v0.5 were committed in one sitting from saved copies.
 Commits from v0.6 on are made as the work happens.
 
+## v0.7
+
+- **v0.6's delisting rule locked a name out after any gap longer than 5 days.**
+  The "gone" flag never reset, so a long halt was a permanent ban in the momentum
+  book (the breakout book could re-enter). Write-offs are now one-day events and a
+  name that trades again is an ordinary name.
+- Momentum universe exits on a day with no bar wait for the next bar, as other
+  trades do.
+- Breakout entries are cut to the cash left instead of being skipped (8 x 15%
+  can exceed 100%).
+- Vol target charges the daily trading needed to hold L constant, L(L-1)|r|.
+- **Deflated Sharpe corrected twice for trial correlation** (N_eff together with
+  the cross-trial variance, which correlation already shrinks). Now either all N
+  with the cross-trial variance, or N_eff with the 1/n sampling variance. The
+  "deflated vs SPY" column treated SPY's Sharpe as known and is gone; the
+  deflated IR is the SPY comparison.
+- Holm-adjusted p-values across trials in the significance report and for the
+  Jobson-Korkie test in `compare`; `compare` also reports the HAC Sharpe SE and
+  the minimum track record length.
+- 25-day peek added to the null test: the first leak that reaches the 12-1
+  ranking.
+- The NYSE holiday calendar used only to count 2,015 days is replaced by the
+  number.
+
 ## v0.6
 
-Found by an outside review; none changes the null-test results (re-run: every
-mean Sharpe within 0.001 of v0.5).
+None of these changes moves the null-test results (re-run: every mean Sharpe
+within 0.001 of v0.5).
 
 - **Crash on an idle ensemble window.** An empty sub-book's trades frame had
   object dtypes, and concatenating it made `trade_stats` fail on `.dt`. Trades

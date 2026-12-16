@@ -73,17 +73,14 @@ def breakout_ensemble(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     return BookResult(equity=equity, gross=long_value / equity, trades=trades)
 
 
-def delist_days(closes: pd.DataFrame, grace: int) -> dict[str, pd.Timestamp]:
-    """For each name, the day it has gone `grace` trading days without a bar
-    (if that happens before the sample ends). Known on that day, not before."""
-    out = {}
-    idx = np.arange(len(closes))
-    for name, col in closes.items():
-        seen = np.maximum.accumulate(np.where(col.notna().to_numpy(), idx, -1))
-        hit = np.flatnonzero((seen >= 0) & (idx - seen == grace))
-        if len(hit):
-            out[name] = closes.index[hit[0]]
-    return out
+def write_off_days(closes: pd.DataFrame, grace: int) -> pd.DataFrame:
+    """True on each day a name reaches `grace` trading days without a bar: the day
+    a held position is written off. Known on that day, not before. A name that
+    trades again later is an ordinary name again (re-listing, long halt)."""
+    idx = np.arange(len(closes))[:, None]
+    bars = closes.notna().to_numpy()
+    seen = np.maximum.accumulate(np.where(bars, idx, -1), axis=0)
+    return pd.DataFrame((seen >= 0) & (idx - seen == grace), index=closes.index, columns=closes.columns)
 
 
 def defer_to_next_bar(targets: pd.DataFrame, has_bar: pd.DataFrame) -> pd.DataFrame:
@@ -104,6 +101,17 @@ def defer_to_next_bar(targets: pd.DataFrame, has_bar: pd.DataFrame) -> pd.DataFr
         extra = pd.DataFrame.from_dict(later, orient="index").reindex(columns=targets.columns)
         out = extra.combine_first(out).sort_index()
     return out
+
+
+def _force_exit(targets: pd.DataFrame, exits: pd.DataFrame) -> pd.DataFrame:
+    """Add a 0 target on the first day of each run of `exits`, and zero any
+    scheduled target for that name while the run lasts."""
+    first = exits & ~exits.shift(1, fill_value=False)
+    if not first.to_numpy().any():
+        return targets
+    rows = pd.DataFrame(np.nan, index=exits.index, columns=exits.columns).where(~first, 0.0)
+    targets = rows.loc[first.any(axis=1)].combine_first(targets).sort_index()
+    return targets.where(~exits.reindex(targets.index, fill_value=False), 0.0)
 
 
 def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, full_bench_close: pd.Series,
@@ -145,30 +153,25 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     targets.index = pd.DatetimeIndex(nxt.loc[targets.index])
     targets = defer_to_next_bar(targets, closes.notna())
 
-    # Forced exits: a held name out of the universe at t's close is sold at t+1's
-    # close; a name gone DELIST_GRACE days is sold (written off) that day.
-    delisted = delist_days(closes, cfg.DELIST_GRACE)
-    gone = pd.DataFrame(False, index=dates, columns=closes.columns)
-    for name, day in delisted.items():
-        gone.loc[day:, name] = True
+    # Forced exits. A held name out of the universe at t's close is sold at t+1's
+    # close (or its next bar). A held name with no bar for DELIST_GRACE days is
+    # written off that day at its last close x (1 + DELIST_RETURN).
     held = targets.reindex(dates).ffill().fillna(0.0) > 0
-    exits = held & (~in_universe.shift(1, fill_value=True) | gone)
-    first_exit = exits & ~exits.shift(1, fill_value=False)
-    if first_exit.to_numpy().any():
-        exit_rows = pd.DataFrame(np.nan, index=dates, columns=closes.columns).where(~first_exit, 0.0)
-        exit_rows = exit_rows.loc[first_exit.any(axis=1)]
-        targets = exit_rows.combine_first(targets).sort_index()
-        targets = targets.where(~exits.reindex(targets.index), 0.0)
+    targets = _force_exit(targets, held & ~in_universe.shift(1, fill_value=True))
+    targets = defer_to_next_bar(targets, closes.notna())
+    write_off = write_off_days(closes, cfg.DELIST_GRACE)
+    held = targets.reindex(dates).ffill().fillna(0.0) > 0
+    targets = _force_exit(targets, held & write_off)
 
     # Returns against the last available close: a missing bar books 0 that day and
     # the whole move on the next bar, instead of dropping it.
     returns = closes.ffill().pct_change(fill_method=None).fillna(0.0)
-    for name, day in delisted.items():
-        returns.loc[day, name] = cfg.DELIST_RETURN
+    returns = returns.mask(write_off, cfg.DELIST_RETURN)
     port, turnover, weights = drifting_portfolio(targets, returns, cfg.COST_BPS)
     gross = weights.sum(axis=1)
     equity = (cfg.INITIAL_CAPITAL * (1 + port).cumprod()).rename("Strategy")
 
+    # Decisions, i.e. what was chosen; a choice with no bar to trade on is not filled.
     log = decisions[decisions.sum(axis=1) > 0].apply(lambda r: ", ".join(r[r > 0].index), axis=1)
     return BookResult(equity=equity, gross=gross, turnover=turnover,
                       holdings=log.rename("holdings").reset_index())
@@ -179,7 +182,9 @@ def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
     is the book's realised vol on its invested days (gross > 5%) in the last
     VOL_LOOKBACK. L for day t uses returns to t-2 and moves only when the target is
     more than VOL_BAND away. L = 1 until VOL_LOOKBACK // 3 invested days exist.
-    Overlay costs: |dL| x gross traded, plus borrow above 100% gross."""
+    Overlay costs: |dL| x gross when L changes; L(L - 1)|r| a day to hold L
+    constant as the book moves; borrow above 100% gross. `trades` are the
+    unlevered book's."""
     r = book.equity.pct_change().fillna(0.0)
     g = book.gross.reindex(r.index).ffill().fillna(0.0)
     g_lag = g.shift(1).fillna(0.0)
@@ -195,7 +200,8 @@ def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
         lev[i] = cur
     L = pd.Series(lev, index=r.index)
     borrow = (L * np.maximum(g, g_lag) - 1).clip(lower=0) * cfg.BORROW_RATE / 252
-    overlay_cost = L.diff().abs().fillna(0.0) * g_lag * cfg.COST_BPS / 10_000
+    traded = L.diff().abs().fillna(0.0) * g_lag + (L * (L - 1)).abs() * r.abs()
+    overlay_cost = traded * cfg.COST_BPS / 10_000
     scaled = L * r - borrow - overlay_cost
     equity = (book.equity.iloc[0] * (1 + scaled).cumprod()).rename("Strategy")
     return BookResult(equity=equity, gross=L * g, trades=book.trades, holdings=book.holdings,

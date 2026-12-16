@@ -37,6 +37,8 @@ class Position:
 
 @dataclass(frozen=True)
 class Trade:
+    """R = pnl / (shares x (entry - initial stop)); costs are in pnl, not in the
+    risk, so a clean stop-out is slightly worse than -1R."""
     ticker: str
     entry_date: pd.Timestamp
     exit_date: pd.Timestamp
@@ -126,8 +128,9 @@ def run_backtest(
                 continue
             stop = risk.initial_stop(o, atr, cfg.STOP_ATR)
             shares = risk.position_size(equity_open, o, stop, cfg.RISK_PER_TRADE, cfg.MAX_POSITION_PCT)
+            shares = min(shares, int(cash // (o * (1 + cost))))      # 8 x 15% can exceed the cash left
             outlay = shares * o * (1 + cost)
-            if shares > 0 and outlay <= cash:
+            if shares > 0:
                 cash -= outlay
                 positions[t] = Position(shares, o, stop, -np.inf, d, outlay, shares * (o - stop))
         pending_buys = []

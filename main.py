@@ -19,7 +19,17 @@ from config import DEFAULT, Config
 from data import download_prices, make_demo_data
 from reporting import EXPERIMENT_LOG, RESULTS, data_hash, log_experiment, plot, print_table, save_returns
 from signals import add_indicators, score_latest
-from stats import annual_sharpe_se, bootstrap_sharpe_diff, holm, moments, newey_west_alpha, sharpe_diff_test
+from stats import (
+    TRADING_DAYS,
+    annual_sharpe_se,
+    bootstrap_sharpe_diff,
+    holm,
+    min_track_record,
+    moments,
+    newey_west_alpha,
+    sharpe_diff_test,
+    sharpe_se_hac,
+)
 from strategies import build_strategy
 
 VARIANTS: dict[str, dict[str, object]] = {
@@ -124,12 +134,16 @@ def compare_table(dev_curves: dict[str, pd.Series], spy_close: pd.Series) -> pd.
         rows[name] = {
             "CAGR": m["CAGR"], "Volatility": m["Volatility"], "Sharpe": m["Sharpe"],
             "Sharpe SE": annual_sharpe_se(m["Sharpe"], len(r) / 252, skew, kurt),
+            "Sharpe SE (HAC)": sharpe_se_hac(r) * np.sqrt(TRADING_DAYS),
+            "Years for PSR(0)=95%": min_track_record(m["Sharpe"] / np.sqrt(TRADING_DAYS), 0.0, skew, kurt)
+            / TRADING_DAYS,
             "Max drawdown": m["Max drawdown"], "Beta vs SPY": alpha["beta"],
             "Alpha (ann.)": alpha["alpha_ann"], "Alpha t (NW)": alpha["alpha_t"],
             "Sharpe - SPY": jk["diff"], "SE of diff": jk["se"], "corr w/ SPY": jk["rho"],
             "p JK-Memmel": jk["p_value"], "p bootstrap": boot["p_value"],
         }
     table = pd.DataFrame(rows)
+    table.loc["p JK-Memmel Holm"] = holm(table.loc["p JK-Memmel"].tolist())
     table.loc["p bootstrap Holm"] = holm(table.loc["p bootstrap"].tolist())
     spy = performance(spy_close / spy_close.iloc[0], spy_close)
     table["S&P 500 (SPY)"] = np.nan
@@ -163,7 +177,8 @@ def cmd_compare(cfg: Config, demo: bool, start: str | None = None, show_holdout:
                 compare_table(dev_curves, spy_dev))
     print("Sharpe SE: Mertens (2002) with sample skew and kurtosis. Alpha t: OLS on SPY, Newey-West SEs.\n"
           "p JK-Memmel: analytic test of equal Sharpe vs SPY. p bootstrap: paired stationary bootstrap\n"
-          "(2,000 resamples, mean block 20 days); Holm-adjusted across the six variants.")
+          "(2,000 resamples, mean block 20 days). Both also Holm-adjusted across the six variants.\n"
+          "Sharpe SE (HAC): no i.i.d. assumption. Years for PSR(0)=95%: minimum track record length.")
     if not demo:
         save_returns({**dev_curves, "SPY": spy_dev}, RESULTS / f"dev_returns{suffix(cfg)}.csv")
 

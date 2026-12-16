@@ -160,3 +160,12 @@ def test_trade_window_excludes_trades_that_straddle_the_boundary():
                            "exit_date": [d("2021-07-01"), d("2022-02-01"), d("2014-02-01")]})
     kept = trades_in_window(trades, "2014-01-01", "2021-12-31")
     assert len(kept) == 1 and kept.entry_date.iloc[0] == d("2021-06-01")
+
+
+def test_entries_are_sized_down_to_the_cash_left():
+    data = make_demo_data(TICKERS + ["SPY"], n_days=900, seed=12)
+    bench = data.pop("SPY")["Close"].iloc[260:]
+    cfg = DEFAULT.replace(MAX_POSITION_PCT=0.5, RISK_PER_TRADE=0.2, MAX_POSITIONS=4)   # caps sum to 200%
+    res = run_backtest(data, bench, cfg)
+    assert (res.gross <= 1 + 1e-9).all()
+    assert res.gross.max() > 0.97                                # the last entry used what was left

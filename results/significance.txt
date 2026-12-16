@@ -22,29 +22,31 @@ SPY: Sharpe 0.898, vol 0.17 (results/real_data_v1/*.txt). rho = beta * vol_SPY /
 2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354   0.495 0.490    -0.903    0.357 -2.525 -0.510   -1.442
 2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354   0.981 0.940    -0.161    0.123 -1.312 -0.314   -0.887
 
-Non-hindsight trials: alpha t from -1.44 to -0.06 (none significant; 12 correlated negative signs are not 12 pieces of evidence); z vs SPY from -2.52 to -0.84.
+Non-hindsight trials (12):
+  z vs SPY from -2.52 to -0.84; 4 below -1.96 unadjusted; smallest Holm-adjusted p = 0.139
+  alpha t from -1.44 to -0.06; smallest Holm-adjusted p = 1.000
+Holm controls the chance of any false rejection across the 12 trials; it ignores their
+dependence, so it is conservative.
 
-How correlated are the trials? Two lower bounds on the average pairwise correlation:
-  0.31 from common SPY exposure alone (corr(i, j) >= rho_i rho_j)
-  0.45 from the spread of the non-hindsight Sharpes (rho >= 1 - n var)
-Variants of one book share far more than either, so the true N_eff is lower still.
+Trial correlation: 0.31 is a one-factor bound from common SPY exposure
+(corr(i, j) >= rho_i rho_j if residual correlations are non-negative). Variants of one
+book share far more, so N_eff is probably lower.
 
-Deflated Sharpe of the best candidate (hindsight runs excluded as candidates and from the
-variance, but counted in N). N_eff = rho + (1 - rho) N.
+Deflated Sharpe of the best candidate (hindsight runs counted in N, not candidates):
 
-                   trial  dev Sharpe               avg corr  N_eff  E[max | no skill]  deflated vs 0  deflated vs 0.90
-6. 50% S&P core (static)       0.806        0 (independent) 19.000              0.492          0.812             0.049
-6. 50% S&P core (static)       0.806 0.31 (SPY factor only) 13.483              0.451          0.842             0.063
-6. 50% S&P core (static)       0.806                   0.75  5.500              0.328          0.912             0.118
+                   trial  dev Sharpe                                    method      N  E[max | no skill]  deflated
+6. 50% S&P core (static)       0.806              N = 19, cross-trial variance 19.000              0.492     0.812
+6. 50% S&P core (static)       0.806 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.712
+6. 50% S&P core (static)       0.806              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.848
 
-Deflated information ratio (alpha over SPY) of the best candidate:
+Deflated information ratio (alpha over SPY, so SPY is the bar) of the best candidate:
 
-                     trial     IR               avg corr  N_eff  E[max | no skill]  deflated vs 0
-4. Momentum ranking (djia) -0.020        0 (independent) 19.000              0.256          0.218
-4. Momentum ranking (djia) -0.020 0.31 (SPY factor only) 13.483              0.234          0.236
-4. Momentum ranking (djia) -0.020                   0.75  5.500              0.170          0.296
+                     trial     IR                                    method      N  E[max | no skill]  deflated
+4. Momentum ranking (djia) -0.020              N = 19, cross-trial variance 19.000              0.256     0.218
+4. Momentum ranking (djia) -0.020 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.038
+4. Momentum ranking (djia) -0.020              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.096
 
 The hindsight runs stay in N (they were tried) but are not a candidate result: their
 universe was chosen with knowledge of 2014-21 performance.
 Not counted in N: unlogged development choices (the 55-day and 12-1 windows, simulator
-iterations). The deflated figures are therefore upper bounds.
+iterations). Counting them would lower every deflated figure.

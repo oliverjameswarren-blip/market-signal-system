@@ -46,6 +46,7 @@ CASES: list[tuple[str, float, int]] = [   # (label, cost in bp, days of peek)
     ("null, 0bp", 0, 0),
     ("1-day peek, 10bp", 10, 1),
     ("5-day peek, 10bp", 10, 5),
+    ("25-day peek, 10bp", 10, 25),   # reaches the 12-1 ranking, which skips the latest 21 days
 ]
 
 
@@ -107,7 +108,7 @@ def main(out_dir: str = "results", n_seeds: int = N_SEEDS) -> pd.DataFrame:
     summary = summarise(df)
     text = (f"Zero-drift null test: {n_seeds} seeds x {N_DAYS} days x {len(base.WATCHLIST)} stocks, "
             "OHLC from data.simulate_ohlc (overnight gap + 32-step intraday path).\n"
-            "'peek' rows are the positive control: signals see 1 or 5 days of future prices.\n\n"
+            "'peek' rows are the positive control: signals see 1, 5 or 25 days of future prices.\n\n"
             + summary.to_string(float_format=lambda x: f"{x:,.3f}") + "\n")
     out = Path(out_dir)
     out.mkdir(exist_ok=True)
