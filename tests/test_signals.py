@@ -1,5 +1,4 @@
 """Indicators must use only data up to day t (no look-ahead)."""
-import numpy as np
 import pandas as pd
 
 from data import make_demo_data

@@ -6,3 +6,6 @@ compare.png
 .DS_Store
 .env
 .pytest_cache/
+compare*.png
+.hypothesis/
+.ruff_cache/

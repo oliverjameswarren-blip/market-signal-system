@@ -1,8 +1,7 @@
 """
-"Alternative data": news sentiment and insider buying.
-Used as filters in the live scanner, NOT in the backtest (we don't have
-reliable point-in-time history of these - using today's news to judge a
-2018 trade would be look-ahead bias).
+News sentiment (VADER on Yahoo headlines) and insider purchases (SEC Form 4).
+Live scan only: there is no free point-in-time history of either, so using them
+in the backtest would leak today's information into past decisions.
 """
 import numpy as np
 import pandas as pd

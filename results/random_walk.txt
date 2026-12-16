@@ -1,0 +1,8 @@
+Zero-drift null test: 20 seeds x 3000 days x 20 stocks, OHLC from data.simulate_ohlc (overnight gap + 32-step intraday path)
+
+                   mean_sharpe  sd_sharpe  mean_cagr  runs    se  t_stat
+variant  cost_bps                                                       
+Breakout 0               0.010      0.298     -0.000    20 0.067   0.156
+         10             -0.096      0.301     -0.007    20 0.067  -1.421
+Momentum 0               0.070      0.260      0.003    20 0.058   1.196
+         10              0.029      0.261     -0.001    20 0.058   0.492

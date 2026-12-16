@@ -1,22 +1,20 @@
-"""
-Risk management: where to put the stop, and how many shares to buy.
-This is the part that keeps losses small - arguably more important than the entry.
-"""
+"""Stops and position sizing for the breakout book."""
 import config as cfg
 
 
-def initial_stop(entry_price, atr):
+def initial_stop(entry_price: float, atr: float) -> float:
     return entry_price - cfg.STOP_ATR * atr
 
 
-def trailing_stop(current_stop, highest_close, atr):
-    """The stop only ever moves UP, locking in profit as the price rises."""
+def trailing_stop(current_stop: float, highest_close: float, atr: float) -> float:
+    """Ratchets up with the highest close; never moves down."""
     return max(current_stop, highest_close - cfg.TRAIL_ATR * atr)
 
 
-def position_size(equity, entry_price, stop_price):
-    """Fixed-fractional sizing: if the stop is hit we lose RISK_PER_TRADE of equity.
-    Volatile stocks (big ATR) automatically get smaller positions."""
+def position_size(equity: float, entry_price: float, stop_price: float) -> int:
+    """Fixed-fractional sizing: a stop-out at stop_price loses RISK_PER_TRADE of
+    equity (more if the price gaps through the stop), capped at MAX_POSITION_PCT
+    of equity. Higher-ATR names therefore get smaller positions."""
     risk_per_share = entry_price - stop_price
     if risk_per_share <= 0:
         return 0
@@ -25,5 +23,5 @@ def position_size(equity, entry_price, stop_price):
     return int(min(shares_by_risk, shares_by_cap))
 
 
-def profit_target(entry_price, stop_price):
+def profit_target(entry_price: float, stop_price: float) -> float:
     return entry_price + cfg.TARGET_R * (entry_price - stop_price)

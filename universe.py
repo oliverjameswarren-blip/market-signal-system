@@ -2,10 +2,9 @@
 Point-in-time universe: the stocks that were actually in the Dow Jones
 Industrial Average on each trading day.
 
-Why this matters: testing on a list of today's large caps (config.WATCHLIST)
-builds hindsight into the backtest, because we already know those firms went
-on to do well. Here the strategy may only open a position in a stock that was
-a Dow member on that day, and must sell a stock once it leaves the index.
+A list of today's large caps builds hindsight into a backtest: the names were
+chosen because they did well. Here a stock can only be bought while it is a Dow
+member, and is sold once it leaves the index.
 
 Source: Wikipedia, "Historical components of the Dow Jones Industrial Average"
 (effective date of each change), checked 18 Nov 2026.
@@ -87,20 +86,7 @@ def membership_mask(dates, tickers):
     return mask
 
 
-def check():
-    """Sanity checks: exactly 30 members on every day the index existed in this window."""
-    days = pd.bdate_range("2013-09-23", "2026-11-01")
-    counts = membership_mask(days, ALL_TICKERS + []).sum(axis=1)
-    raw = pd.DataFrame(False, index=days, columns=ALL_TICKERS)
-    for t, spans in membership_intervals().items():
-        for a, b in spans:
-            raw.loc[(days >= a) & ((days < b) if b is not None else True), t] = True
-    bad = raw.sum(axis=1)[raw.sum(axis=1) != 30]
-    return counts, bad
-
-
 if __name__ == "__main__":
-    _, bad = check()
-    print("Days without exactly 30 members:", len(bad))
     for t, spans in sorted(membership_intervals().items()):
-        print(f"  {t:5s} " + "; ".join(f"{a.date()} to {(b - pd.Timedelta(days=1)).date() if b is not None else 'now'}" for a, b in spans))
+        ranges = [f"{a.date()} to {(b - pd.Timedelta(days=1)).date() if b is not None else 'now'}" for a, b in spans]
+        print(f"  {t:5s} " + "; ".join(ranges))

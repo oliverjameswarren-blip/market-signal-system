@@ -1,7 +1,4 @@
-"""
-Sending alerts. Always prints to screen; also sends to Telegram if you set
-TELEGRAM_TOKEN and TELEGRAM_CHAT_ID as environment variables (see README).
-"""
+"""Prints alerts; also posts to Telegram when TELEGRAM_TOKEN and TELEGRAM_CHAT_ID are set."""
 import os
 
 

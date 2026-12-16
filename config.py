@@ -1,71 +1,51 @@
-"""
-All the settings for the system live here, so you can experiment
-without touching the logic. Change a number, re-run the backtest, compare.
-"""
+"""Every tunable parameter. Strategy variants override these via strategies.settings()."""
 
-# The stocks the system watches. NOTE: picking today's big winners creates
-# "survivorship bias" in a backtest (we already know they did well).
+# Static universe: the 20 largest US companies by market cap at the start of 2014,
+# chosen as of that date so the list carries no hindsight. (The first version used
+# today's largest companies; that list was not saved, see README "Provenance".)
 WATCHLIST = [
     "AAPL", "XOM", "GOOGL", "MSFT", "BRK-B", "GE", "JNJ", "WMT", "CVX", "WFC",
     "PG", "JPM", "IBM", "PFE", "T", "VZ", "ORCL", "KO", "MRK", "INTC",
 ]
 
-# Which stocks the strategy may trade:
-#   "static" = the WATCHLIST above, a fixed list (it contains hindsight)
-#   "djia"   = the Dow Jones Industrial Average's actual members on each day,
-#              a point-in-time universe (see universe.py). Or run with --universe djia.
+# "static" = WATCHLIST above; "djia" = point-in-time Dow membership (universe.py)
 UNIVERSE = "static"
 
-BENCHMARK = "SPY"          # ETF that tracks the S&P 500
-START_DATE = "2012-01-01"     # data starts here; 2012-13 is indicator warm-up
+BENCHMARK = "SPY"
+START_DATE = "2012-01-01"  # 2012-13 is indicator warm-up
 
-# --- Money and risk ---
+# --- Capital and risk ---
 INITIAL_CAPITAL = 100_000
-RISK_PER_TRADE = 0.01      # lose at most 1% of the account if a stop is hit
-MAX_POSITION_PCT = 0.15    # never put more than 15% of the account in one stock
-MAX_POSITIONS = 8          # diversification: at most 8 stocks at once
-COST_BPS = 10              # trading cost + slippage per trade, in basis points (0.10%)
+RISK_PER_TRADE = 0.01      # equity lost if the initial stop is hit (before gaps)
+MAX_POSITION_PCT = 0.15    # max weight per name at entry
+MAX_POSITIONS = 8
+COST_BPS = 10              # per side, commission + half-spread + slippage
 
-# --- Entry rules (trend-following breakout) ---
+# --- Breakout entry ---
 FAST_MA = 50
 SLOW_MA = 200
-BREAKOUT_DAYS = 55         # buy when price closes above its 55-day high
-RSI_MAX = 80               # skip if the stock is already wildly overbought
+BREAKOUT_DAYS = 55         # close above the prior 55-day high
+RSI_MAX = 80
 
-# --- Exit rules ---
+# --- Exits ---
 STOP_ATR = 2.5             # initial stop = entry - 2.5 x ATR
 TRAIL_ATR = 3.0            # trailing stop = highest close since entry - 3 x ATR
-TARGET_R = 2.0             # reference profit target shown in alerts (2x the risk)
+TARGET_R = 2.0             # reference target shown in live alerts only
 
-# --- Honest testing ---
-# Develop and tweak ONLY on the development period. The holdout is your final
-# exam: it's hidden unless you run with --holdout. Look at it once, at the end.
+# --- Sample split --- (holdout is hidden unless --holdout is passed; not yet used)
 DEV_START = "2014-01-01"
 DEV_END = "2021-12-31"
 HOLDOUT_START = "2022-01-01"
 
-# =====================================================================
-#  IMPROVEMENT SWITCHES - turn ideas on/off and compare (python3 main.py compare)
-# =====================================================================
+# --- Strategy variants (see `main.py compare`) ---
+STRATEGY = "breakout"       # "breakout" or "momentum"
+BREAKOUT_WINDOWS = [55]     # >1 window = equal-capital ensemble of sub-books
+MARKET_FILTER = False       # new entries only while SPY > its 200-day MA
 
-# Which core strategy:  "breakout" (the original)  or  "momentum"  (monthly ranking)
-STRATEGY = "breakout"
+MOMENTUM_TOP_N = 5          # top-N by 12-1 momentum, equal weight, monthly rebalance
 
-# Idea 5 - ensemble: split money across several breakout windows instead of one.
-# [55] = original. Try [20, 55, 100].
-BREAKOUT_WINDOWS = [55]
+VOL_TARGET = None           # e.g. 0.15: scale gross exposure to 15% annualised vol
+MAX_LEVERAGE = 1.5          # cap on gross exposure / equity
+BORROW_RATE = 0.05          # annual rate on gross exposure above 100% of equity
 
-# Idea 3 - market filter: only open NEW trades while the S&P 500 is above its
-# 200-day average (and re-enter as soon as it recovers above it).
-MARKET_FILTER = False
-
-# Idea 4 - momentum ranking settings (used when STRATEGY = "momentum")
-MOMENTUM_TOP_N = 5          # hold the 5 strongest stocks, equal weight, rebalanced monthly
-
-# Idea 1 - volatility targeting: None = off. 0.15 = aim for 15% annual volatility.
-VOL_TARGET = None
-MAX_LEVERAGE = 1.5          # never invest more than 150% of the account
-BORROW_RATE = 0.05          # yearly interest paid on any borrowed money (above 100%)
-
-# Idea 2 - core blend: fraction permanently held in the S&P 500 (0 = off, 0.5 = half)
-CORE_WEIGHT = 0.0
+CORE_WEIGHT = 0.0           # fraction held in SPY, rebalanced monthly

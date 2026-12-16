@@ -1,25 +1,30 @@
 """
-Market Signal System - command line entry point.
+Command-line entry point.
 
-    python main.py backtest           # test the strategy on history vs the S&P 500
-    python main.py compare            # run every improvement idea side by side
-    python main.py scan               # today's buy alerts with entry, stop and target
-    add --holdout to reveal the final test period (do this ONCE, at the end)
-    add --demo to either to use fake offline data (for testing the code)
+    python main.py backtest     # current config vs SPY on the development period
+    python main.py compare      # all variants side by side, with Sharpe SEs and tests vs SPY
+    python main.py scan         # today's signals, with entry, stop and size
+Options: --universe djia, --demo (simulated data, never logged), --holdout (reveals 2022+).
 """
 import argparse
+import hashlib
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import config as cfg
 import risk
 from alerts import send_alert
-from backtest import performance, run_backtest, trade_stats
+from backtest import performance, trade_stats
 from data import download_prices, make_demo_data
 from signals import add_indicators, score_latest
+from stats import annual_sharpe_se, bootstrap_sharpe_diff, holm
 from strategies import build_strategy, describe_settings, settings
+
+EXPERIMENT_LOG = Path("results/experiments.csv")
 
 
 def universe_tickers():
@@ -55,15 +60,33 @@ def prepare(demo, start):
     return data, bench_close, full_bench_close, member
 
 
-def log_experiment(name, dev_metrics, saw_holdout):
-    """Every run is recorded in experiments.csv. If you try 50 versions and keep
-    the best, its results are flattered - this log keeps you honest."""
+def _git_sha() -> str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "n/a"
+
+
+def _data_hash(data: dict, bench_close: pd.Series) -> str:
+    h = hashlib.sha1()
+    for t in sorted(data):
+        h.update(t.encode())
+        h.update(np.ascontiguousarray(data[t]["Close"].to_numpy()).tobytes())
+    h.update(np.ascontiguousarray(bench_close.to_numpy()).tobytes())
+    return h.hexdigest()[:10]
+
+
+def log_experiment(name: str, dev_metrics: dict, saw_holdout: bool, data_hash: str) -> int:
+    """Append one row per evaluated variant. The trial count feeds the deflated
+    Sharpe in significance.py, so every real-data run is logged, never edited."""
     row = {"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "name": name,
-           "settings": describe_settings(), "saw_holdout": saw_holdout,
+           "settings": describe_settings(), "tickers": " ".join(universe_tickers()),
+           "git": _git_sha(), "data_hash": data_hash, "saw_holdout": saw_holdout,
            **{f"dev {k}": round(float(v), 4) for k, v in dev_metrics.items()}}
-    path = Path("experiments.csv")
-    old = pd.read_csv(path) if path.exists() else pd.DataFrame()
-    pd.concat([old, pd.DataFrame([row])], ignore_index=True).to_csv(path, index=False)
+    EXPERIMENT_LOG.parent.mkdir(exist_ok=True)
+    old = pd.read_csv(EXPERIMENT_LOG) if EXPERIMENT_LOG.exists() else pd.DataFrame()
+    pd.concat([old, pd.DataFrame([row])], ignore_index=True).to_csv(EXPERIMENT_LOG, index=False)
     return len(old) + 1
 
 
@@ -87,17 +110,20 @@ def cmd_backtest(demo, start=None, show_holdout=False):
         print_table(f"=== {name}: {eq.index[0].date()} to {eq.index[-1].date()} ===",
                     {"Strategy": results[name], "S&P 500 (SPY)": performance(sp, bc)})
     if not show_holdout:
-        print(f"\nHoldout ({cfg.HOLDOUT_START} onwards) is hidden. Only reveal it with --holdout once you've finished experimenting.")
+        print(f"\nHoldout ({cfg.HOLDOUT_START} onwards) hidden; --holdout reveals it.")
 
     if isinstance(log, pd.DataFrame) and "pnl" in log:
-        print("\n=== Trade statistics (whole backtest) ===")
+        if not show_holdout:      # trade stats must not include holdout trades
+            log = log[log.entry_date <= pd.Timestamp(cfg.DEV_END)]
+        label = "development + holdout" if show_holdout else "development period"
+        print(f"\n=== Trade statistics ({label}) ===")
         for k, v in trade_stats(log).items():
             print(f"  {k:20s} {v:,.3f}" if isinstance(v, float) else f"  {k:20s} {v}")
-    log.to_csv("trades.csv", index=False)
+        log.to_csv("trades.csv", index=False)
 
-    if "Development" in results:
-        n = log_experiment("backtest", results["Development"], show_holdout)
-        print(f"\nThis was experiment #{n} (see experiments.csv).")
+    if "Development" in results and not demo:
+        n = log_experiment("backtest", results["Development"], show_holdout, _data_hash(data, bench_close))
+        print(f"\nLogged as experiment #{n} in {EXPERIMENT_LOG}.")
 
     end = None if show_holdout else cfg.DEV_END
     plot({"Strategy": equity.loc[cfg.DEV_START:end], "S&P 500 (SPY)": spy_equity.loc[cfg.DEV_START:end]},
@@ -116,13 +142,18 @@ def cmd_compare(demo, start=None, show_holdout=False):
         "6. 50% S&P core": {"CORE_WEIGHT": 0.5},
     }
     a, b = (cfg.DEV_START, None) if show_holdout else (cfg.DEV_START, cfg.DEV_END)
-    curves, dev_rows, hold_rows = {}, {}, {}
+    dh = _data_hash(data, bench_close)
+    curves, dev_rows, hold_rows, tests = {}, {}, {}, {}
+    spy_dev_ret = bench_close.loc[cfg.DEV_START:cfg.DEV_END].pct_change().dropna()
     for name, overrides in variants.items():
         print(f"  running {name}...")
         with settings(**overrides):
             equity, _ = build_strategy(data, bench_close, full_bench_close, member)
-            dev = performance(equity.loc[cfg.DEV_START:cfg.DEV_END], bench_close.loc[cfg.DEV_START:cfg.DEV_END])
-            log_experiment(name, dev, show_holdout)
+            eq_dev = equity.loc[cfg.DEV_START:cfg.DEV_END]
+            dev = performance(eq_dev, bench_close.loc[cfg.DEV_START:cfg.DEV_END])
+            if not demo:
+                log_experiment(name, dev, show_holdout, dh)
+        tests[name] = bootstrap_sharpe_diff(eq_dev.pct_change().dropna(), spy_dev_ret)
         dev_rows[name] = dev
         if show_holdout:
             hold_rows[name] = performance(equity.loc[cfg.HOLDOUT_START:], bench_close.loc[cfg.HOLDOUT_START:])
@@ -132,14 +163,23 @@ def cmd_compare(demo, start=None, show_holdout=False):
     curves["S&P 500 (SPY)"] = cfg.INITIAL_CAPITAL * spy / spy.iloc[0]
     dev_rows["S&P 500 (SPY)"] = performance(curves["S&P 500 (SPY)"].loc[:cfg.DEV_END], spy.loc[:cfg.DEV_END])
     keep = ["CAGR", "Volatility", "Sharpe", "Max drawdown", "Beta vs SPY"]
-    print_table(f"=== Development period {cfg.DEV_START} to {cfg.DEV_END} ===",
-                pd.DataFrame(dev_rows).loc[keep])
+    table = pd.DataFrame(dev_rows).loc[keep]
+    years = len(spy_dev_ret) / 252
+    table.loc["Sharpe SE"] = [annual_sharpe_se(s, years) for s in table.loc["Sharpe"]]
+    names = list(tests)
+    adj = holm([tests[n]["p_value"] for n in names])
+    table.loc["Sharpe - SPY"] = [tests[n]["diff"] for n in names] + [np.nan]
+    table.loc["p (vs SPY)"] = [tests[n]["p_value"] for n in names] + [np.nan]
+    table.loc["p Holm"] = adj + [np.nan]
+    print_table(f"=== Development period {cfg.DEV_START} to {cfg.DEV_END} ===", table)
+    print("Sharpe SE: Lo (2002) i.i.d. approximation. p: paired stationary bootstrap of the Sharpe\n"
+          "difference vs SPY (2,000 resamples, mean block 20 days); Holm-adjusted across variants.")
     if show_holdout:
         sp_h = bench_close.loc[cfg.HOLDOUT_START:]
         hold_rows["S&P 500 (SPY)"] = performance(sp_h, sp_h)
         print_table(f"=== HOLDOUT {cfg.HOLDOUT_START} onwards ===", pd.DataFrame(hold_rows).loc[keep])
     else:
-        print("\nHoldout hidden. Add --holdout only when you've picked your final version.")
+        print("\nHoldout hidden; --holdout reveals it.")
     plot(curves, f"compare{suffix()}.png", holdout_line=show_holdout)
 
 
@@ -203,13 +243,13 @@ def cmd_scan(demo, use_alt_data):
     for a in alerts:
         send_alert(a + "\n")
     if not alerts:
-        print("No buy signals today. (Doing nothing is a valid output.)")
+        print("No entry signals today.")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Market Signal System")
     p.add_argument("command", choices=["backtest", "compare", "scan"])
-    p.add_argument("--demo", action="store_true", help="use fake offline data")
+    p.add_argument("--demo", action="store_true", help="simulated offline data (not logged)")
     p.add_argument("--start", help="backtest start date, e.g. 2005-01-01")
     p.add_argument("--holdout", action="store_true", help="reveal the final test period")
     p.add_argument("--no-alt-data", action="store_true", help="skip news and insider checks")
