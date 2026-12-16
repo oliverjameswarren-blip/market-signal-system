@@ -4,14 +4,21 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install pandas numpy scipy matplotlib pytest hypothesis ruff
+          cache: pip
+      - run: pip install -r requirements.txt
       - run: ruff check .
-      - run: pytest -q
-      - run: python significance.py
+      - run: pytest -q -W error
+      - name: smoke run of the full pipeline on simulated data
+        run: python main.py compare --demo
+      - name: significance report reproduces the committed file
+        run: |
+          python significance.py > /dev/null
+          git diff --exit-code results/significance.txt

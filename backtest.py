@@ -6,18 +6,20 @@ Timing:
   - orders fill at the open of day t+1
   - stops are checked against each day's low; a gap through the stop fills at the open
   - every fill pays COST_BPS per side
-  - a ticker with no bar on a day (pre-listing, halt, after delisting) cannot be
-    traded that day; open positions are valued at the last close
+  - a ticker with no bar on a day (pre-listing, halt) cannot be traded that day;
+    open positions are valued at the last close
+  - a position whose price history ends (delisting, data gap to the end of the
+    sample) is sold at its last close, so capital is never stranded
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import numpy as np
 import pandas as pd
 
-import config as cfg
 import risk
+from config import Config
 from signals import add_indicators
 
 
@@ -32,29 +34,55 @@ class Position:
     risk: float
 
 
+@dataclass(frozen=True)
+class Trade:
+    ticker: str
+    entry_date: pd.Timestamp
+    exit_date: pd.Timestamp
+    entry: float
+    exit: float
+    pnl: float
+    R: float
+    reason: str
+
+
+TRADE_COLUMNS = [f.name for f in Trade.__dataclass_fields__.values()]
+
+
+@dataclass(frozen=True)
+class BookResult:
+    """Output of every strategy stage. gross = end-of-day long market value / equity."""
+    equity: pd.Series
+    gross: pd.Series
+    trades: pd.DataFrame | None = None       # breakout books
+    turnover: pd.Series | None = None        # weight-based books
+    holdings: pd.DataFrame | None = None     # momentum rebalance log
+
+
 def run_backtest(
     data: dict[str, pd.DataFrame],
     benchmark_close: pd.Series,
+    cfg: Config,
     breakout_days: int | None = None,
     capital: float | None = None,
     market_ok: pd.Series | None = None,
     member: pd.DataFrame | None = None,
-) -> tuple[pd.Series, pd.DataFrame]:
-    """Returns (equity, trades). equity.attrs["gross_exposure"] holds the daily
-    long market value / equity, used by the volatility-targeting overlay.
-
-    breakout_days: override the breakout window (used by the ensemble).
+) -> BookResult:
+    """breakout_days: override the breakout window (used by the ensemble).
     market_ok: bool series; when False no new entries are opened.
     member: bool frame (dates x tickers); entries only in members, and a name
     that leaves the universe is sold at the next open."""
     dates = benchmark_close.index
     tickers = list(data)
+    col_of = {t: k for k, t in enumerate(tickers)}
     cols = ["Open", "Low", "Close", "atr", "sma_fast", "momentum"]
-    arr, has_bar, signal, mark = {}, {}, {}, {}
+    arr, has_bar, signal, mark, last_bar = {}, {}, {}, {}, {}
     for t in tickers:
-        x = add_indicators(data[t], breakout_days).reindex(dates)
+        x = add_indicators(data[t], cfg, breakout_days).reindex(dates)
         arr[t] = {c: x[c].to_numpy(dtype=float) for c in cols}
         has_bar[t] = x["Open"].notna().to_numpy()
+        bars = np.flatnonzero(has_bar[t])
+        last_bar[t] = int(bars[-1]) if len(bars) else -1
         signal[t] = x["entry_signal"].astype("boolean").fillna(False).to_numpy(dtype=bool)
         mark[t] = x["Close"].ffill().to_numpy(dtype=float)   # valuation only; never traded on
     mem = None if member is None else member.reindex(index=dates, columns=tickers, fill_value=False).to_numpy(bool)
@@ -65,7 +93,9 @@ def run_backtest(
     positions: dict[str, Position] = {}
     pending_buys: list[str] = []
     pending_sells: dict[str, str] = {}          # ticker -> exit reason
-    equity_curve, gross_curve, trades = [], [], []
+    equity_curve: list[float] = []
+    gross_curve: list[float] = []
+    trades: list[Trade] = []
 
     def close_position(t: str, price: float, d: pd.Timestamp, reason: str) -> None:
         nonlocal cash
@@ -73,11 +103,8 @@ def run_backtest(
         proceeds = p.shares * price * (1 - cost)
         cash += proceeds
         pnl = proceeds - p.cost_basis
-        trades.append({
-            "ticker": t, "entry_date": p.entry_date, "exit_date": d,
-            "entry": p.entry, "exit": price, "pnl": pnl,
-            "R": pnl / p.risk if p.risk > 0 else np.nan, "reason": reason,
-        })
+        trades.append(Trade(t, p.entry_date, d, p.entry, price, pnl,
+                            pnl / p.risk if p.risk > 0 else np.nan, reason))
 
     for i, d in enumerate(dates):
         # 1. Execute yesterday's decisions at today's open
@@ -95,8 +122,8 @@ def run_backtest(
             o, atr = arr[t]["Open"][i], arr[t]["atr"][i - 1]      # ATR known at yesterday's close
             if np.isnan(atr):
                 continue
-            stop = risk.initial_stop(o, atr)
-            shares = risk.position_size(equity_open, o, stop)
+            stop = risk.initial_stop(o, atr, cfg.STOP_ATR)
+            shares = risk.position_size(equity_open, o, stop, cfg.RISK_PER_TRADE, cfg.MAX_POSITION_PCT)
             outlay = shares * o * (1 + cost)
             if shares > 0 and outlay <= cash:
                 cash -= outlay
@@ -108,13 +135,16 @@ def run_backtest(
             if has_bar[t][i] and arr[t]["Low"][i] <= positions[t].stop:
                 close_position(t, min(arr[t]["Open"][i], positions[t].stop), d, "stop")
 
-        # 3. Close: update stops, queue tomorrow's orders
+        # 3. Close: liquidate names whose history ends today, update stops, queue orders
+        for t in [t for t in positions if last_bar[t] == i and i < len(dates) - 1]:
+            close_position(t, arr[t]["Close"][i], d, "data ended")
+            pending_sells.pop(t, None)
         for t, p in positions.items():
             if not has_bar[t][i]:
                 continue
             p.highest = max(p.highest, arr[t]["Close"][i])
-            p.stop = risk.trailing_stop(p.stop, p.highest, arr[t]["atr"][i])
-            if mem is not None and not mem[i, tickers.index(t)]:
+            p.stop = risk.trailing_stop(p.stop, p.highest, arr[t]["atr"][i], cfg.TRAIL_ATR)
+            if mem is not None and not mem[i, col_of[t]]:
                 pending_sells[t] = "left universe"
             elif arr[t]["Close"][i] < arr[t]["sma_fast"][i]:
                 pending_sells[t] = "trend exit"
@@ -130,9 +160,11 @@ def run_backtest(
         equity_curve.append(cash + long_value)
         gross_curve.append(long_value / equity_curve[-1])
 
-    equity = pd.Series(equity_curve, index=dates, name="Strategy")
-    equity.attrs["gross_exposure"] = pd.Series(gross_curve, index=dates)
-    return equity, pd.DataFrame(trades)
+    return BookResult(
+        equity=pd.Series(equity_curve, index=dates, name="Strategy"),
+        gross=pd.Series(gross_curve, index=dates),
+        trades=pd.DataFrame([asdict(tr) for tr in trades], columns=TRADE_COLUMNS),
+    )
 
 
 def performance(equity: pd.Series, benchmark_close: pd.Series) -> dict[str, float]:
@@ -166,3 +198,12 @@ def trade_stats(trades: pd.DataFrame) -> dict[str, float]:
         "Profit factor": wins.pnl.sum() / abs(losses.pnl.sum()) if len(losses) else np.inf,
         "Avg holding (days)": (trades.exit_date - trades.entry_date).dt.days.mean(),
     }
+
+
+def trades_in_window(trades: pd.DataFrame, start: str, end: str | None) -> pd.DataFrame:
+    """Trades opened and closed inside [start, end]. Filtering on entry date alone
+    would let a trade opened before `end` bring in an exit price from after it."""
+    keep = trades.entry_date >= pd.Timestamp(start)
+    if end is not None:
+        keep &= trades.exit_date <= pd.Timestamp(end)
+    return trades[keep]

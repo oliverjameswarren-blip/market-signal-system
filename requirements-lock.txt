@@ -1,0 +1,8 @@
+# Versions that produced results/ (Python 3.13). Install with: pip install -r requirements-lock.txt
+pandas==3.0.5
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.1.1
+hypothesis==6.177.0
+ruff==0.16.9

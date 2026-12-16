@@ -14,6 +14,8 @@ effective date can first be bought at the next open, and a removed stock is
 sold at the next open after its removal. Index changes are announced in
 advance, so nothing here uses information that wasn't public at the time.
 """
+from __future__ import annotations
+
 import pandas as pd
 
 # Trading starts here: earlier members (Alcoa, Bank of America, HP, Kraft) left
@@ -84,6 +86,13 @@ def membership_mask(dates, tickers):
             mask.loc[on, t] = True
     mask.loc[dates < pd.Timestamp(TRADING_START)] = False
     return mask
+
+
+def current_members(on: str | pd.Timestamp | None = None) -> list[str]:
+    """Members on a given day (default today), for the live scan."""
+    d = pd.Timestamp.today().normalize() if on is None else pd.Timestamp(on)
+    return sorted(t for t, spans in membership_intervals().items()
+                  if any(a <= d and (b is None or d < b) for a, b in spans))
 
 
 if __name__ == "__main__":

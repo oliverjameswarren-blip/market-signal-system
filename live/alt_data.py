@@ -29,8 +29,8 @@ def news_sentiment(ticker, max_items=15):
 def insider_buying(ticker, days=90):
     """Total $ value of open-market PURCHASES by company insiders (directors,
     executives) in the last `days` days, from SEC Form 4 data via yfinance.
-    Insiders sell for many reasons, but they usually buy for one: they think
-    the stock is cheap."""
+    Sales are ignored: they are dominated by scheduled and tax-driven selling
+    (Lakonishok & Lee 2001 find the predictive content is in purchases)."""
     try:
         import yfinance as yf
         tx = yf.Ticker(ticker).insider_transactions

@@ -1,51 +1,74 @@
-"""Every tunable parameter. Strategy variants override these via strategies.settings()."""
+"""All tunable parameters, as one immutable object passed explicitly to every stage.
 
-# Static universe: the 20 largest US companies by market cap at the start of 2014,
-# chosen as of that date so the list carries no hindsight. (The first version used
-# today's largest companies; that list was not saved, see README "Provenance".)
-WATCHLIST = [
-    "AAPL", "XOM", "GOOGL", "MSFT", "BRK-B", "GE", "JNJ", "WMT", "CVX", "WFC",
-    "PG", "JPM", "IBM", "PFE", "T", "VZ", "ORCL", "KO", "MRK", "INTC",
-]
+Variants are built with `DEFAULT.replace(VOL_TARGET=0.15)`; nothing mutates a
+shared module, so tests are isolated and variants could run in parallel.
+"""
+from __future__ import annotations
 
-# "static" = WATCHLIST above; "djia" = point-in-time Dow membership (universe.py)
-UNIVERSE = "static"
+import dataclasses
+from dataclasses import dataclass
 
-BENCHMARK = "SPY"
-START_DATE = "2012-01-01"  # 2012-13 is indicator warm-up
 
-# --- Capital and risk ---
-INITIAL_CAPITAL = 100_000
-RISK_PER_TRADE = 0.01      # equity lost if the initial stop is hit (before gaps)
-MAX_POSITION_PCT = 0.15    # max weight per name at entry
-MAX_POSITIONS = 8
-COST_BPS = 10              # per side, commission + half-spread + slippage
+@dataclass(frozen=True)
+class Config:
+    # Static universe: the 20 largest US companies by market cap at the start of
+    # 2014, fixed as of that date. (v0.1 used today's largest companies; see
+    # README "Provenance".)
+    WATCHLIST: tuple[str, ...] = (
+        "AAPL", "XOM", "GOOGL", "MSFT", "BRK-B", "GE", "JNJ", "WMT", "CVX", "WFC",
+        "PG", "JPM", "IBM", "PFE", "T", "VZ", "ORCL", "KO", "MRK", "INTC",
+    )
+    UNIVERSE: str = "static"          # "static" = WATCHLIST; "djia" = point-in-time Dow (universe.py)
+    BENCHMARK: str = "SPY"
+    START_DATE: str = "2012-01-01"    # 2012-13 is indicator warm-up
 
-# --- Breakout entry ---
-FAST_MA = 50
-SLOW_MA = 200
-BREAKOUT_DAYS = 55         # close above the prior 55-day high
-RSI_MAX = 80
+    # Capital and risk
+    INITIAL_CAPITAL: float = 100_000
+    RISK_PER_TRADE: float = 0.01      # equity lost if the initial stop fills exactly
+    MAX_POSITION_PCT: float = 0.15    # max weight per name at entry
+    MAX_POSITIONS: int = 8
+    COST_BPS: float = 10              # per side: commission + half-spread + slippage
 
-# --- Exits ---
-STOP_ATR = 2.5             # initial stop = entry - 2.5 x ATR
-TRAIL_ATR = 3.0            # trailing stop = highest close since entry - 3 x ATR
-TARGET_R = 2.0             # reference target shown in live alerts only
+    # Breakout entry
+    FAST_MA: int = 50
+    SLOW_MA: int = 200
+    BREAKOUT_DAYS: int = 55           # close above the prior 55-day high
+    RSI_MAX: float = 80
 
-# --- Sample split --- (holdout is hidden unless --holdout is passed; not yet used)
-DEV_START = "2014-01-01"
-DEV_END = "2021-12-31"
-HOLDOUT_START = "2022-01-01"
+    # Exits
+    STOP_ATR: float = 2.5             # initial stop = entry - 2.5 ATR
+    TRAIL_ATR: float = 3.0            # trailing stop = highest close since entry - 3 ATR
+    TARGET_R: float = 2.0             # reference target in live alerts only
 
-# --- Strategy variants (see `main.py compare`) ---
-STRATEGY = "breakout"       # "breakout" or "momentum"
-BREAKOUT_WINDOWS = [55]     # >1 window = equal-capital ensemble of sub-books
-MARKET_FILTER = False       # new entries only while SPY > its 200-day MA
+    # Sample split; the holdout stays hidden unless --holdout is passed (not yet opened)
+    DEV_START: str = "2014-01-01"
+    DEV_END: str = "2021-12-31"
+    HOLDOUT_START: str = "2022-01-01"
 
-MOMENTUM_TOP_N = 5          # top-N by 12-1 momentum, equal weight, monthly rebalance
+    # Strategy variants (see `main.py compare`)
+    STRATEGY: str = "breakout"        # "breakout" or "momentum"
+    BREAKOUT_WINDOWS: tuple[int, ...] = (55,)   # >1 window = equal-capital ensemble
+    MARKET_FILTER: bool = False       # new entries only while SPY > its 200-day MA
+    MOMENTUM_TOP_N: int = 5           # top-N by 12-1 momentum, equal weight, monthly
 
-VOL_TARGET = None           # e.g. 0.15: scale gross exposure to 15% annualised vol
-MAX_LEVERAGE = 1.5          # cap on gross exposure / equity
-BORROW_RATE = 0.05          # annual rate on gross exposure above 100% of equity
+    VOL_TARGET: float | None = None   # annualised book vol target, e.g. 0.15
+    VOL_LOOKBACK: int = 60            # days of position returns for the vol estimate
+    MAX_LEVERAGE: float = 1.5         # cap on gross exposure / equity
+    BORROW_RATE: float = 0.05         # annual rate on exposure above 100% of equity
 
-CORE_WEIGHT = 0.0           # fraction held in SPY, rebalanced monthly
+    CORE_WEIGHT: float = 0.0          # fraction in SPY, rebalanced monthly
+
+    # Fault injection for the null test's positive control only: signals see
+    # PEEK_DAYS of future prices. Must be 0 in every real run.
+    PEEK_DAYS: int = 0
+
+    def replace(self, **changes: object) -> Config:
+        return dataclasses.replace(self, **changes)  # type: ignore[arg-type]
+
+    def describe(self) -> str:
+        return (f"universe={self.UNIVERSE} | {self.STRATEGY} | windows={list(self.BREAKOUT_WINDOWS)} | "
+                f"market_filter={self.MARKET_FILTER} | vol_target={self.VOL_TARGET} | "
+                f"core={self.CORE_WEIGHT} | top_n={self.MOMENTUM_TOP_N} | cost_bps={self.COST_BPS}")
+
+
+DEFAULT = Config()

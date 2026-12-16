@@ -1,29 +1,38 @@
-Development period 2014-21, 2017 trading days (8.0 years); 19 distinct logged trials (repeat runs removed)
+Development period 2014-21: 2015 NYSE trading days (8.00 years); 19 distinct logged trials (repeat runs removed)
 
-            time                  name universe  dev Sharpe    SE  P(SR>0)  P(SR>SPY)
-2026-10-07 21:57  1. Original breakout   static       0.722 0.354    0.979      0.310
-2026-10-07 21:57 2. Ensemble 20/55/100   static       0.776 0.354    0.986      0.365
-2026-10-07 21:57      3. Market filter   static       0.718 0.354    0.979      0.305
-2026-10-07 21:57   4. Momentum ranking   static       1.069 0.354    0.999      0.686
-2026-10-07 21:57     5. Vol target 15%   static       0.608 0.354    0.957      0.206
-2026-10-07 21:57       6. 50% S&P core   static       0.969 0.354    0.997      0.579
-2026-10-07 22:20 2. Ensemble 20/55/100   static       0.788 0.354    0.987      0.378
-2026-10-07 22:21  1. Original breakout   static       0.247 0.353    0.758      0.033
-2026-10-07 22:21 2. Ensemble 20/55/100   static       0.263 0.353    0.771      0.036
-2026-10-07 22:21      3. Market filter   static       0.221 0.353    0.734      0.028
-2026-10-07 22:21   4. Momentum ranking   static       0.446 0.354    0.896      0.101
-2026-10-07 22:21     5. Vol target 15%   static       0.028 0.353    0.532      0.007
-2026-10-07 22:21       6. 50% S&P core   static       0.806 0.354    0.989      0.398
-2026-11-18 19:00  1. Original breakout     djia       0.161 0.353    0.676      0.019
-2026-11-18 19:00 2. Ensemble 20/55/100     djia       0.281 0.353    0.787      0.040
-2026-11-18 19:00      3. Market filter     djia       0.112 0.353    0.624      0.013
-2026-11-18 19:00   4. Momentum ranking     djia       0.544 0.354    0.938      0.158
-2026-11-18 19:00     5. Vol target 15%     djia      -0.005 0.353    0.495      0.005
-2026-11-18 19:00       6. 50% S&P core     djia       0.737 0.354    0.981      0.325
+            time                  name  universe  dev Sharpe    SE  P(SR>0)
+2026-10-07 21:57  1. Original breakout hindsight       0.722 0.354    0.979
+2026-10-07 21:57 2. Ensemble 20/55/100 hindsight       0.776 0.354    0.986
+2026-10-07 21:57      3. Market filter hindsight       0.718 0.354    0.979
+2026-10-07 21:57   4. Momentum ranking hindsight       1.069 0.354    0.999
+2026-10-07 21:57     5. Vol target 15% hindsight       0.608 0.354    0.957
+2026-10-07 21:57       6. 50% S&P core hindsight       0.969 0.354    0.997
+2026-10-07 22:20 2. Ensemble 20/55/100 hindsight       0.788 0.354    0.987
+2026-10-07 22:21  1. Original breakout    static       0.247 0.354    0.757
+2026-10-07 22:21 2. Ensemble 20/55/100    static       0.263 0.354    0.771
+2026-10-07 22:21      3. Market filter    static       0.221 0.354    0.734
+2026-10-07 22:21   4. Momentum ranking    static       0.446 0.354    0.896
+2026-10-07 22:21     5. Vol target 15%    static       0.028 0.354    0.532
+2026-10-07 22:21       6. 50% S&P core    static       0.806 0.354    0.989
+2026-11-18 19:00  1. Original breakout      djia       0.161 0.354    0.676
+2026-11-18 19:00 2. Ensemble 20/55/100      djia       0.281 0.354    0.786
+2026-11-18 19:00      3. Market filter      djia       0.112 0.354    0.624
+2026-11-18 19:00   4. Momentum ranking      djia       0.544 0.354    0.938
+2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354    0.495
+2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354    0.981
 
-Best logged Sharpe: 1.069 (4. Momentum ranking, static, run 2026-10-07 21:57)
-Expected best of 19 trials with zero true Sharpe: 0.619
-Deflated Sharpe ratio (probability the best is genuinely > 0 after selection): 0.898
+Deflated Sharpe of the best trial. N_eff = rho + (1 - rho) N for average pairwise
+correlation rho between trials; v0.1 kept no return series, so rho is a range, not an estimate.
 
-Note: the hindsight-list runs (static universe, 7 Oct) are trials too, even though the
-list itself was later abandoned; leaving them out would understate the search.
+           candidate                           trial  Sharpe  avg corr  N_eff  E[max SR | no skill]   DSR
+        best overall 4. Momentum ranking (hindsight)   1.069     0.000 19.000                 0.619 0.898
+        best overall 4. Momentum ranking (hindsight)   1.069     0.500 10.000                 0.519 0.940
+        best overall 4. Momentum ranking (hindsight)   1.069     0.750  5.500                 0.412 0.968
+        best overall 4. Momentum ranking (hindsight)   1.069     0.900  2.800                 0.264 0.989
+best excl. hindsight        6. 50% S&P core (static)   0.806     0.000 19.000                 0.619 0.702
+best excl. hindsight        6. 50% S&P core (static)   0.806     0.500 10.000                 0.519 0.792
+best excl. hindsight        6. 50% S&P core (static)   0.806     0.750  5.500                 0.412 0.867
+best excl. hindsight        6. 50% S&P core (static)   0.806     0.900  2.800                 0.264 0.937
+
+The hindsight runs stay in N (they were tried) but are not a candidate result: their
+universe was chosen with knowledge of 2014-21 performance.

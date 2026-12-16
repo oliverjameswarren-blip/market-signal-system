@@ -19,3 +19,9 @@ def test_membership_changes_on_effective_dates():
 def test_nothing_before_trading_start():
     days = pd.bdate_range("2013-10-01", "2013-12-31")
     assert not universe.membership_mask(days, universe.ALL_TICKERS).to_numpy().any()
+
+
+def test_current_members_for_the_live_scan():
+    now = universe.current_members("2025-01-02")
+    assert len(now) == 30
+    assert {"NVDA", "SHW", "AMZN"} <= set(now) and not {"GE", "XOM", "INTC", "WBA"} & set(now)

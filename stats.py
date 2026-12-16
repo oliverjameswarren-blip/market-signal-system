@@ -9,6 +9,8 @@ References
   Bailey & Lopez de Prado (2012), "The Sharpe Ratio Efficient Frontier" (PSR).
   Bailey & Lopez de Prado (2014), "The Deflated Sharpe Ratio".
   Politis & Romano (1994): stationary bootstrap.
+  Jobson & Korkie (1981), Memmel (2003): test of two correlated Sharpe ratios.
+  Newey & West (1987): HAC standard errors.
 """
 from __future__ import annotations
 
@@ -63,33 +65,86 @@ def deflated_sharpe(sr_per_period: float, n: int, n_trials: int, var_trials: flo
     return probabilistic_sharpe(sr_per_period, expected_max_sharpe(n_trials, var_trials), n, skew, kurt)
 
 
-def stationary_bootstrap_indices(n: int, mean_block: float, rng: np.random.Generator) -> np.ndarray:
-    """One resample of 0..n-1: blocks with geometric lengths (mean `mean_block`), wrapping."""
-    idx = np.empty(n, dtype=int)
-    idx[0] = rng.integers(n)
-    new_block = rng.random(n) < 1 / mean_block
-    starts = rng.integers(n, size=n)
-    for i in range(1, n):
-        idx[i] = starts[i] if new_block[i] else (idx[i - 1] + 1) % n
-    return idx
+def moments(returns: np.ndarray | pd.Series) -> tuple[float, float]:
+    """Sample skewness and raw (non-excess) kurtosis, as used by sharpe_se."""
+    r = np.asarray(returns, dtype=float)
+    return float(st.skew(r)), float(st.kurtosis(r, fisher=False))
+
+
+def stationary_bootstrap_indices(n: int, mean_block: float, rng: np.random.Generator,
+                                 n_boot: int = 1) -> np.ndarray:
+    """n_boot resamples of 0..n-1, shape (n_boot, n): blocks start at uniform
+    random positions, have geometric lengths with mean `mean_block`, and wrap."""
+    new_block = rng.random((n_boot, n)) < 1 / mean_block
+    new_block[:, 0] = True
+    block_id = np.cumsum(new_block, axis=1) - 1                    # block number of each position
+    pos = np.arange(n)
+    start_pos = np.maximum.accumulate(np.where(new_block, pos, 0), axis=1)
+    starts = rng.integers(n, size=(n_boot, n))                     # one start per possible block
+    return (np.take_along_axis(starts, block_id, axis=1) + pos - start_pos) % n
+
+
+def _sharpe_rows(x: np.ndarray) -> np.ndarray:
+    """Annualised Sharpe of each row; 0 for a row with no variance (all cash)."""
+    sd = x.std(axis=1, ddof=1)
+    return np.divide(x.mean(axis=1), sd, out=np.zeros(len(x)), where=sd > 0) * np.sqrt(TRADING_DAYS)
 
 
 def bootstrap_sharpe_diff(a: pd.Series, b: pd.Series, n_boot: int = 2000, mean_block: float = 20,
                           seed: int = 0) -> dict[str, float]:
     """Paired stationary bootstrap of Sharpe(a) - Sharpe(b) on aligned daily returns.
     Resampling the same days for both keeps their correlation and autocorrelation.
-    Returns the point estimate, a 95% percentile CI and a two-sided p-value for diff = 0."""
+    p-value: two-sided, from the bootstrap distribution centred on its mean, with
+    the (1 + count) / (1 + B) correction so it is never exactly 0."""
     df = pd.concat([a, b], axis=1, join="inner").dropna().to_numpy()
     rng = np.random.default_rng(seed)
     est = sharpe(df[:, 0]) - sharpe(df[:, 1])
-    diffs = np.empty(n_boot)
-    for k in range(n_boot):
-        s = df[stationary_bootstrap_indices(len(df), mean_block, rng)]
-        diffs[k] = sharpe(s[:, 0]) - sharpe(s[:, 1])
-    centred = diffs - diffs.mean()
-    p = float(np.mean(np.abs(centred) >= abs(est)))
+    idx = stationary_bootstrap_indices(len(df), mean_block, rng, n_boot)
+    diffs = _sharpe_rows(df[idx, 0]) - _sharpe_rows(df[idx, 1])
+    count = np.sum(np.abs(diffs - diffs.mean()) >= abs(est))
     lo, hi = np.percentile(diffs, [2.5, 97.5])
-    return {"diff": est, "ci_low": float(lo), "ci_high": float(hi), "p_value": p}
+    return {"diff": est, "ci_low": float(lo), "ci_high": float(hi),
+            "p_value": float((1 + count) / (1 + n_boot))}
+
+
+def sharpe_diff_test(a: pd.Series, b: pd.Series) -> dict[str, float]:
+    """Jobson-Korkie test with Memmel's correction for H0: SR_a = SR_b, assuming
+    i.i.d. normal returns. An analytic cross-check on the bootstrap: the variance
+    of the difference shrinks as the two return series become more correlated."""
+    df = pd.concat([a, b], axis=1, join="inner").dropna().to_numpy()
+    n = len(df)
+    sa, sb = (df.mean(axis=0) / df.std(axis=0, ddof=1))
+    rho = np.corrcoef(df[:, 0], df[:, 1])[0, 1]
+    var = (2 - 2 * rho + 0.5 * (sa**2 + sb**2 - 2 * sa * sb * rho**2)) / n
+    z = (sa - sb) / np.sqrt(var)
+    return {"diff": float((sa - sb) * np.sqrt(TRADING_DAYS)), "se": float(np.sqrt(var * TRADING_DAYS)),
+            "z": float(z), "p_value": float(2 * st.norm.sf(abs(z))), "rho": float(rho)}
+
+
+def newey_west_alpha(r: pd.Series, bench: pd.Series, lags: int | None = None) -> dict[str, float]:
+    """OLS of daily returns on the benchmark, r = a + b * bench + e, with
+    Newey-West (Bartlett kernel) standard errors. Lags default to the
+    Newey-West (1994) rule floor(4 (n/100)^(2/9)). Alpha is annualised (x252)."""
+    df = pd.concat([r, bench], axis=1, join="inner").dropna().to_numpy()
+    n = len(df)
+    y, X = df[:, 0], np.column_stack([np.ones(n), df[:, 1]])
+    XtX_inv = np.linalg.inv(X.T @ X)
+    coef = XtX_inv @ X.T @ y
+    u = (y - X @ coef)[:, None] * X
+    L = int(np.floor(4 * (n / 100) ** (2 / 9))) if lags is None else lags
+    S = u.T @ u
+    for k in range(1, L + 1):
+        g = u[k:].T @ u[:-k]
+        S += (1 - k / (L + 1)) * (g + g.T)
+    se = np.sqrt(np.diag(XtX_inv @ S @ XtX_inv))
+    return {"alpha_ann": float(coef[0] * TRADING_DAYS), "alpha_t": float(coef[0] / se[0]),
+            "beta": float(coef[1]), "beta_se": float(se[1]), "lags": L}
+
+
+def effective_trials(n_trials: int, mean_corr: float) -> float:
+    """Effective number of independent trials for N trials with average pairwise
+    correlation rho: N_eff = rho + (1 - rho) N (1 at rho = 1, N at rho = 0)."""
+    return float(mean_corr + (1 - mean_corr) * n_trials)
 
 
 def holm(p_values: list[float]) -> list[float]:

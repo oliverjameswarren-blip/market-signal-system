@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import pandas as pd
 
-import config as cfg
+from config import Config
 
 
-def add_indicators(df: pd.DataFrame, breakout_days: int | None = None) -> pd.DataFrame:
+def add_indicators(df: pd.DataFrame, cfg: Config, breakout_days: int | None = None) -> pd.DataFrame:
     breakout_days = breakout_days or cfg.BREAKOUT_DAYS
     df = df.copy()
     c = df["Close"]
@@ -47,6 +47,8 @@ def add_indicators(df: pd.DataFrame, breakout_days: int | None = None) -> pd.Dat
         & (df["rsi"] < cfg.RSI_MAX)
         & (df["momentum"] > 0)
     )
+    if cfg.PEEK_DAYS:  # fault injection (positive control only): signal sees the future
+        df["entry_signal"] = df["entry_signal"].shift(-cfg.PEEK_DAYS, fill_value=False)
     return df
 
 

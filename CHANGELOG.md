@@ -1,0 +1,86 @@
+# Changelog
+
+The real-market numbers in the README were produced by v0.1. They have not been
+re-run on v0.2+ because Yahoo was not reachable from the machine used for these
+versions; the expected effect of each fix on them is noted.
+
+## v0.3
+
+Engine
+- **Missing bars in the momentum book.** Returns were `pct_change().fillna(0)`, so
+  a move across a missing bar (100, NaN, 110) was dropped entirely. Returns are
+  now taken against the last available close, booking the whole move on the
+  next bar.
+- **Positions whose price history ends.** Breakout positions were frozen at
+  their last mark forever, tying up capital and a slot. Both books now sell at
+  the last close (breakout: same day; momentum: next close at the last price).
+- **Vol target.** Charged costs on every change in exposure, including changes
+  caused by the book's own trades, which are already costed: those trades were
+  paid for twice. Costs are now on the overlay's own leverage changes only.
+  Leverage is now target / (position vol x gross), so a half-invested book runs
+  at the target rather than at half of it; flat days are excluded from the vol
+  estimate instead of entering as zero returns. A test checks realised vol is
+  within 5% of target on simulated data.
+- **Holdout filter on trade statistics** used entry date only, so a trade opened
+  in 2021 and closed in 2022 brought in a holdout exit price. Trades must now
+  open and close inside the window.
+- **Core blend** treated the final, partial month as a month-end rebalance.
+
+Statistics
+- `compare` adds an OLS alpha on SPY with Newey-West standard errors, the
+  Jobson-Korkie/Memmel test of equal Sharpe (with the SE of the *difference*,
+  which shrinks with correlation), and Mertens SEs using sample skew and kurtosis.
+- Bootstrap p-values use (1 + count) / (1 + B), so they are never exactly 0; the
+  resampling is vectorised.
+- `significance.py`: the deflated Sharpe is reported for the best non-hindsight
+  trial as well as the best overall, across a range of effective trial counts
+  (the trials are correlated variants, so N = 19 overstates the search). The
+  sample length comes from an NYSE holiday calendar (2,015 days) instead of an
+  estimate. The P(SR > SPY) column was removed: it treated SPY's Sharpe as known
+  and ignored the correlation; the paired tests in `compare` replace it.
+- Null test: 100 seeds instead of 20, a minimum detectable effect for each row,
+  and a positive control (`Config.PEEK_DAYS`) that plants a 1- and 5-day
+  look-ahead to show the test can detect one.
+
+Code
+- `config.py` is a frozen `Config` dataclass passed explicitly to every stage;
+  variants are `cfg.replace(...)`. The module-level `settings()` monkey-patch is
+  gone, so tests cannot leak state into each other.
+- Every stage returns a `BookResult` (equity, gross exposure, trades, turnover)
+  instead of passing gross exposure through `Series.attrs`; trades are a
+  `Trade` dataclass.
+- `main.py` is CLI only; tables, charts and the experiment log are in
+  `reporting.py`. The data hash covers OHLC, not just closes. `compare` saves
+  daily returns of every variant (`results/dev_returns*.csv`) so the paired
+  tests can be rerun offline.
+- `scan --universe djia` scans current members only (it scanned every name that
+  had ever been in the index) and sizes on `--equity`.
+- Live-only code (news sentiment, Form 4, Telegram) moved to `live/`.
+- CI: installs from `requirements.txt`, Python 3.10-3.13, warnings as errors, a
+  demo pipeline smoke run, and a check that `significance.py` reproduces the
+  committed report. `requirements-lock.txt` records exact versions.
+
+## v0.2
+
+- **Momentum costs.** v0.1 held constant weights every day, an implied daily
+  rebalance whose turnover was never charged. Weights now drift between monthly
+  rebalances and costs are charged on traded turnover. A dollar-holdings
+  reference implementation agrees to 1e-10; writing it found that costs were
+  charged on the previous day's NAV. *Lowers v0.1 momentum figures slightly.*
+- **Vol targeting** levered the whole equity curve, cash included, and paid
+  borrow on idle cash. *v0.1 vol-target numbers are not meaningful.*
+- **SPY core blend** was rebalanced daily at no cost; now monthly with costs.
+- **Stale prices.** Signals and opens were forward-filled across missing bars,
+  so a delisted name could keep a stale buy signal.
+- **Holdout leak.** Development-period trade statistics included 2022+ trades.
+- **Simulator.** Two errors in the null test's price generator, described in
+  the README.
+- Experiment log records tickers, git SHA and data hash; demo runs are not logged.
+- Sortino uses downside deviation over all days.
+- Added `stats.py` (Sharpe SE, PSR, deflated Sharpe, stationary bootstrap, Holm)
+  and `significance.py`.
+
+## v0.1
+
+Breakout and momentum books, point-in-time Dow universe, zero-drift null test,
+experiment log. Real-data results in `results/real_data_v1/`.

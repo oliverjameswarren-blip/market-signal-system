@@ -1,8 +1,13 @@
-Zero-drift null test: 20 seeds x 3000 days x 20 stocks, OHLC from data.simulate_ohlc (overnight gap + 32-step intraday path)
+Zero-drift null test: 100 seeds x 3000 days x 20 stocks, OHLC from data.simulate_ohlc (overnight gap + 32-step intraday path).
+'peek' rows are the positive control: signals see 1 or 5 days of future prices.
 
-                   mean_sharpe  sd_sharpe  mean_cagr  runs    se  t_stat
-variant  cost_bps                                                       
-Breakout 0               0.010      0.298     -0.000    20 0.067   0.156
-         10             -0.096      0.301     -0.007    20 0.067  -1.421
-Momentum 0               0.070      0.260      0.003    20 0.058   1.196
-         10              0.029      0.261     -0.001    20 0.058   0.492
+                           mean_sharpe  sd_sharpe  mean_cagr  runs    se  t_stat   MDE
+variant  case                                                                         
+Breakout null, 10bp             -0.068      0.299     -0.005   100 0.030  -2.280 0.084
+Momentum null, 10bp             -0.044      0.275     -0.008   100 0.027  -1.597 0.077
+Breakout null, 0bp               0.037      0.296      0.001   100 0.030   1.238 0.083
+Momentum null, 0bp              -0.002      0.273     -0.004   100 0.027  -0.088 0.077
+Breakout 1-day peek, 10bp        0.982      0.256      0.064   100 0.026  38.292 0.072
+Momentum 1-day peek, 10bp       -0.037      0.285     -0.008   100 0.029  -1.283 0.080
+Breakout 5-day peek, 10bp        2.592      0.245      0.194   100 0.024 105.876 0.069
+Momentum 5-day peek, 10bp        0.238      0.278      0.019   100 0.028   8.570 0.078
