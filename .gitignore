@@ -1,0 +1,7 @@
+__pycache__/
+_backup_*/
+trades.csv
+backtest*.png
+compare.png
+.DS_Store
+.env

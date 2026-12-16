@@ -1,0 +1,25 @@
+time,name,settings,saw_holdout,dev Total return,dev CAGR,dev Volatility,dev Sharpe,dev Sortino,dev Max drawdown,dev Beta vs SPY,dev Alpha (ann.)
+2026-10-07 21:57,1. Original breakout,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.7399,0.0718,0.1034,0.7223,0.8617,-0.1354,0.2683,0.0337
+2026-10-07 21:57,2. Ensemble 20/55/100,"breakout | windows=[20, 55, 100] | market_filter=False | vol_target=None | core=0.0",False,0.8219,0.0779,0.1037,0.7761,0.926,-0.1341,0.28,0.0377
+2026-10-07 21:57,3. Market filter,breakout | windows=[55] | market_filter=True | vol_target=None | core=0.0,False,0.7229,0.0704,0.1021,0.7179,0.8429,-0.1347,0.2606,0.0335
+2026-10-07 21:57,4. Momentum ranking,momentum | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,4.8523,0.2474,0.2322,1.069,1.3159,-0.3484,0.7467,0.1342
+2026-10-07 21:57,5. Vol target 15%,breakout | windows=[55] | market_filter=False | vol_target=0.15 | core=0.0,False,0.8262,0.0783,0.1401,0.6081,0.7603,-0.2048,0.3612,0.0301
+2026-10-07 21:57,6. 50% S&P core,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.5,False,1.3467,0.1126,0.1173,0.9686,1.1743,-0.2029,0.6342,0.0168
+2026-10-07 22:20,1. Original breakout,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.7399,0.0718,0.1034,0.7223,0.8617,-0.1354,0.2683,0.0337
+2026-10-07 22:20,2. Ensemble 20/55/100,"breakout | windows=[20, 55, 100] | market_filter=False | vol_target=None | core=0.0",False,0.8402,0.0793,0.1037,0.7877,0.9402,-0.1343,0.2807,0.0389
+2026-10-07 22:20,3. Market filter,breakout | windows=[55] | market_filter=True | vol_target=None | core=0.0,False,0.7229,0.0704,0.1021,0.7179,0.8429,-0.1347,0.2606,0.0335
+2026-10-07 22:20,4. Momentum ranking,momentum | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,4.8523,0.2474,0.2322,1.069,1.3159,-0.3484,0.7467,0.1342
+2026-10-07 22:20,5. Vol target 15%,breakout | windows=[55] | market_filter=False | vol_target=0.15 | core=0.0,False,0.8262,0.0783,0.1401,0.6081,0.7603,-0.2048,0.3612,0.0301
+2026-10-07 22:20,6. 50% S&P core,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.5,False,1.3467,0.1126,0.1173,0.9686,1.1743,-0.2029,0.6342,0.0168
+2026-10-07 22:21,1. Original breakout,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.1286,0.0153,0.0718,0.2469,0.2881,-0.1466,0.1839,-0.0104
+2026-10-07 22:21,2. Ensemble 20/55/100,"breakout | windows=[20, 55, 100] | market_filter=False | vol_target=None | core=0.0",False,0.1388,0.0164,0.0718,0.2625,0.3085,-0.1514,0.1919,-0.0105
+2026-10-07 22:21,3. Market filter,breakout | windows=[55] | market_filter=True | vol_target=None | core=0.0,False,0.1108,0.0132,0.0708,0.2211,0.2523,-0.1477,0.1781,-0.0115
+2026-10-07 22:21,4. Momentum ranking,momentum | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.5686,0.0579,0.1524,0.446,0.5506,-0.2488,0.5646,-0.0182
+2026-10-07 22:21,5. Vol target 15%,breakout | windows=[55] | market_filter=False | vol_target=0.15 | core=0.0,False,-0.021,-0.0026,0.106,0.0281,0.0344,-0.2684,0.2715,-0.0385
+2026-10-07 22:21,6. 50% S&P core,breakout | windows=[55] | market_filter=False | vol_target=None | core=0.5,False,0.889,0.0828,0.1057,0.8062,0.9656,-0.2011,0.592,-0.0052
+2026-11-18 19:00,1. Original breakout,universe=djia | breakout | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.0859,0.0104,0.0882,0.161,0.1959,-0.2023,0.2519,-0.0243
+2026-11-18 19:00,2. Ensemble 20/55/100,"universe=djia | breakout | windows=[20, 55, 100] | market_filter=False | vol_target=None | core=0.0",False,0.1793,0.0208,0.087,0.2808,0.3459,-0.1852,0.2571,-0.0148
+2026-11-18 19:00,3. Market filter,universe=djia | breakout | windows=[55] | market_filter=True | vol_target=None | core=0.0,False,0.0486,0.006,0.087,0.1118,0.1323,-0.2067,0.2424,-0.0273
+2026-11-18 19:00,4. Momentum ranking,universe=djia | momentum | windows=[55] | market_filter=False | vol_target=None | core=0.0,False,0.814,0.0774,0.1608,0.5441,0.6634,-0.2034,0.5894,-0.0025
+2026-11-18 19:00,5. Vol target 15%,universe=djia | breakout | windows=[55] | market_filter=False | vol_target=0.15 | core=0.0,False,-0.0657,-0.0085,0.1257,-0.0046,-0.0057,-0.3249,0.3622,-0.0559
+2026-11-18 19:00,6. 50% S&P core,universe=djia | breakout | windows=[55] | market_filter=False | vol_target=None | core=0.5,False,0.8504,0.08,0.1132,0.7372,0.8902,-0.2041,0.626,-0.0121
