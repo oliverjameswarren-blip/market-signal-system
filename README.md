@@ -1,12 +1,19 @@
 # Market Signal System
 
+![tests](https://github.com/6m4kffbr64-lgtm/market-signal-system/actions/workflows/tests.yml/badge.svg)
+
 A rules-based equity signal and risk-management system with an event-driven
 backtester, benchmarked against the S&P 500.
+
+**Main finding:** momentum's 24.7% a year (Sharpe 1.07) on today's largest stocks fell to 5.8%
+(Sharpe 0.45) on 2014's largest and Sharpe 0.54 on point-in-time Dow membership, below the
+S&P 500 (0.90). The edge was survivorship bias, so the strategy was rejected and the 2022+
+holdout is still unused. Details below.
 
 ## Setup
 
 ```bash
-pip install pandas numpy yfinance matplotlib feedparser vaderSentiment requests
+pip install -r requirements.txt
 python main.py backtest --demo    # check everything runs (fake data)
 python main.py backtest           # real backtest, 2015 to today
 python main.py compare            # all improvement ideas side by side
@@ -64,6 +71,18 @@ highest close; exit if the close falls below the 50-day MA.
 - **Overfitting:** a locked holdout period (2022+) and a log of every experiment.
 - **Momentum check:** on pure-noise data the momentum strategy averages ~0 Sharpe (no look-ahead).
 - **Sanity check:** on random-walk demo data the strategy shows no edge, as it should.
+
+## Tests
+
+`pytest -q` runs offline on simulated data (and on every push via GitHub Actions):
+
+- `test_signals.py`: indicators computed on truncated data equal the full-data values (no look-ahead);
+  the breakout level excludes today's high.
+- `test_backtest.py`: the equity curve up to any date is unchanged when later prices are added;
+  no entries means flat equity; metrics are checked on a known series.
+- `test_risk.py`: 1% risk sizing, the 15% position cap, and a trailing stop that never moves down.
+- `test_random_walk.py`: the null-test simulator has zero expected price change (log mean −σ²/2),
+  and the naive version would drift up by about σ²/2 a day.
 
 ## Known limitations
 

@@ -5,7 +5,6 @@ without touching the logic. Change a number, re-run the backtest, compare.
 
 # The stocks the system watches. NOTE: picking today's big winners creates
 # "survivorship bias" in a backtest (we already know they did well).
-# Mentioning that you know this is a big plus in quant interviews.
 WATCHLIST = [
     "AAPL", "XOM", "GOOGL", "MSFT", "BRK-B", "GE", "JNJ", "WMT", "CVX", "WFC",
     "PG", "JPM", "IBM", "PFE", "T", "VZ", "ORCL", "KO", "MRK", "INTC",
