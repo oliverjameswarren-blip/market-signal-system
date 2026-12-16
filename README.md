@@ -4,15 +4,15 @@
 
 A daily-bar backtester for two long-only US equity rules: a 55-day breakout with
 ATR stops (simulated bar by bar, fills at the next open) and a monthly 12-1
-momentum ranking (target weights that drift between rebalances). Most of the
-code is about not fooling myself: a point-in-time universe, a look-ahead null
-test with a positive control, and significance tests that account for how many
-variants were tried.
+momentum ranking (target weights that drift between rebalances), with a
+point-in-time universe, a look-ahead null test with a positive control, and
+significance tests that account for how many variants were tried.
 
-The main finding is negative. Momentum's 2014-21 Sharpe of 1.07 came from picking
-the stock list with hindsight. On a list fixed in January 2014 it was 0.45, and
-on point-in-time Dow membership 0.54, against 0.90 for SPY. There is no evidence
-of an edge over holding the index.
+The main finding is negative. With the stock list chosen with hindsight
+(today's largest companies), momentum's 2014-21 Sharpe was 1.07. On a list fixed
+in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
+0.90 for SPY. Every one of the 12 configurations run on those two universes had
+negative alpha against SPY.
 
 ## Results (development period 2014-21; the 2022+ holdout has not been opened)
 
@@ -23,31 +23,33 @@ from the machine used for those versions.
 | Universe | Momentum | Breakout | Best variant | SPY |
 |---|---|---|---|---|
 | Today's 20 largest (chosen with hindsight) | 1.07 | 0.72 | 1.07 (momentum) | 0.90 |
-| 20 largest as of Jan 2014 | 0.45 | 0.25 | 0.81 (50% SPY core) | 0.90 |
-| Point-in-time Dow members | 0.54 | 0.16 | 0.74 (50% SPY core) | 0.90 |
+| 20 largest as of Jan 2014 | 0.45 | 0.25 | 0.81 (50% SPY core*) | 0.90 |
+| Point-in-time Dow members | 0.54 | 0.16 | 0.74 (50% SPY core*) | 0.90 |
 
-Annualised Sharpe ratios, risk-free rate 0.
+Annualised Sharpe ratios, risk-free rate 0 (3-month T-bills averaged under 1% a
+year over 2014-21). *Half SPY; v0.1 rebalanced it daily at no cost.
 
-**How noisy are these?** One Sharpe estimated from 8 years of daily data has a
-standard error of about 0.35. A difference between two Sharpes has an SE of
-roughly 0.35 x sqrt(2(1 - rho)), where rho is the correlation of their daily
-returns. Momentum on these universes had a beta of about 0.57, so for rho between
-0.6 and 0.8 the SE of (momentum - SPY) is 0.22-0.32, and the 0.36-0.45 shortfall
-is 1.1-2.1 standard errors. Underperformance is plausible but not established at
-5%. v0.1 did not save return series, so rho is a range here; `main.py compare`
-now saves them and runs the paired tests (bootstrap and Jobson-Korkie/Memmel).
+**Against SPY.** One Sharpe from 8 years of daily data has a standard error of
+about 0.35. The SE of a *difference* between two Sharpes shrinks with the
+correlation rho of the two return series (Jobson-Korkie/Memmel). The log records
+each run's beta and volatility, so rho = beta x vol_SPY / vol: 0.63 for momentum
+on the 2014 list and 0.62 on the Dow. That gives an SE of about 0.31 for
+(momentum - SPY), so the shortfalls are z = -1.5 and -1.2: underperformance is
+likely but not significant at 5%. The alpha regression is more direct: all 12
+non-hindsight trials have negative alpha, with information ratios from -0.51 to
+-0.02.
 
 **Selection.** `results/experiments.csv` logs 19 distinct configurations. The
-best non-hindsight result is the 50% SPY core blend at 0.81, mostly the SPY it
-holds. Its deflated Sharpe (probability the true Sharpe is above 0 after
-choosing the best of N) is 0.70 treating all 19 trials as independent, and
-0.94 if their average correlation is 0.9; the trials are close variants, so the
-truth is nearer the second. Both test against zero, not against SPY.
-Full table: [`results/significance.txt`](results/significance.txt).
+best hindsight result (1.07) has a deflated Sharpe of 0.90 against zero with the
+19 trials treated as independent, and 0.92 with N reduced for the correlation
+the trials share through SPY alone (a lower bound; variants of one book are far
+more correlated). Deflating the information ratio instead, the best hindsight
+result scores 0.54-0.76 and the best non-hindsight result (IR -0.02) under 0.1.
+Full tables: [`results/significance.txt`](results/significance.txt).
 
-On the two unbiased universes breakout's drawdowns were 15-21% against SPY's 34%,
-but with a beta of 0.18-0.26 it returned 0.6-2.1% a year: low market exposure,
-not alpha.
+Breakout's base rule returned 1.5% a year on the 2014 list and 1.0% on the Dow
+(beta 0.18 and 0.25), with drawdowns of 15% and 20% against SPY's 34%: low
+market exposure, not alpha.
 
 ### Look-ahead null test with a positive control
 
@@ -96,8 +98,8 @@ Two earlier versions of the simulator were wrong:
 | Sizing | 1% of equity at risk, max 15% per name, max 8 names; whole shares | equal weight in the top 5; unfilled slots in cash |
 | Between trades | shares held | weights drift with prices |
 | Costs | 10 bp per side on every fill | 10 bp on traded weight, \|target - drifted\| |
-| Missing bar | no trading; marked at last close | no trading; the move is booked on the next bar |
-| Price history ends | sold at the last close | sold at the next close, at the last price |
+| Missing bar | no trading; marked at last close | no trading (a rebalance keeps that name's drifted weight); the move is booked on the next bar |
+| Price history ends | sold at the last close (optimistic, see below) | sold at the next close, at the last price |
 | Universe exit | sold at the next open | sold at the next close |
 | Risk-free rate | 0 (overstates Sharpe when rates are high) | 0 |
 
@@ -105,9 +107,16 @@ The two books use different execution times. Breakout signals come from the dail
 bar and can fill at the next open; the momentum ranking is a month-end portfolio
 decision and is modelled with a full day of implementation lag.
 
-Vol targeting (`apply_vol_target`) sets leverage to target / (position vol x
-gross exposure) using vol measured to the previous close, capped at 1.5x gross,
-with borrow above 100% and costs on the overlay's own leverage changes.
+Selling at the last close when a price history ends uses the knowledge that no
+further bar is coming. For a cash takeover that is close to reality; for a
+bankruptcy or a delisting after a gap it overstates the exit price.
+
+Vol targeting (`apply_vol_target`) multiplies the book's positions by L =
+target / (position vol x yesterday's gross), from vol measured to the previous
+close, capped at 1.5. The book's own gross is at most 1, so total gross stays
+under 1.5 even when the breakout book buys at the open after L was set. L only
+moves when the target is more than 10% away (a no-trade band); the overlay pays
+costs on its own leverage changes and borrow above 100% of equity.
 
 Prices are Yahoo Finance split- and dividend-adjusted. No look-ahead is checked
 two ways: every variant is recomputed on truncated data and must reproduce the
@@ -130,12 +139,14 @@ same history (`tests/test_strategies.py`, `tests/test_backtest.py`,
   portfolios is the next test.
 - No factor model beyond the market, no regime split, and a flat cost model with
   no market impact.
+- The demo data (`--demo`) is a one-factor simulation for exercising the code;
+  its numbers mean nothing.
 
 ## Running it
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 60 tests, offline, ~7 s
+pytest -q                         # 64 tests, offline, ~20 s
 python random_walk_test.py        # null test and positive control, ~10 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data

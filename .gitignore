@@ -1,5 +1,6 @@
 __pycache__/
 _backup_*/
+results/trades*.csv
 trades.csv
 backtest*.png
 compare.png

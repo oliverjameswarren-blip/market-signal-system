@@ -1,6 +1,6 @@
 [project]
 name = "market-signal-system"
-version = "0.3.0"
+version = "0.4.0"
 description = "Event-driven backtester for US equity trend and momentum rules, with bias and significance tests"
 requires-python = ">=3.10"
 

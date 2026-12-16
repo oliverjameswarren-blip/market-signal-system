@@ -3,8 +3,9 @@ import numpy as np
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from config import DEFAULT
 from data import simulate_ohlc
-from random_walk_test import zero_drift_data
+from random_walk_test import run, zero_drift_data
 
 
 def test_zero_drift_prices_have_zero_expected_return():
@@ -36,3 +37,13 @@ def test_open_does_not_contain_the_days_move():
     gap = np.log(df.Open / df.Close.shift(1)).dropna()
     intraday = np.log(df.Close / df.Open).iloc[1:]
     assert abs(np.corrcoef(gap, intraday)[0, 1]) < 0.03
+
+
+def test_null_test_detects_a_planted_look_ahead():
+    # Fast version of the positive control in random_walk_test.py (8 seeds instead of 100).
+    base = DEFAULT.replace(COST_BPS=0)
+    leak = [run(s, base.replace(PEEK_DAYS=5))["Sharpe"] for s in range(1, 9)]
+    honest = [run(s, base)["Sharpe"] for s in range(1, 9)]
+    t_leak = np.mean(leak) / (np.std(leak, ddof=1) / np.sqrt(8))
+    t_honest = np.mean(honest) / (np.std(honest, ddof=1) / np.sqrt(8))
+    assert t_leak > 10 and abs(t_honest) < 3

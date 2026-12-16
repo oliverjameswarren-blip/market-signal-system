@@ -57,6 +57,7 @@ class BookResult:
     trades: pd.DataFrame | None = None       # breakout books
     turnover: pd.Series | None = None        # weight-based books
     holdings: pd.DataFrame | None = None     # momentum rebalance log
+    leverage: pd.Series | None = None        # vol-target overlay
 
 
 def run_backtest(

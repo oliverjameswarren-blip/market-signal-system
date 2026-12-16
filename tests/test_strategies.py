@@ -87,14 +87,6 @@ def test_momentum_sells_a_name_the_day_after_it_leaves_the_universe():
     assert book.gross.loc[sell_day] < base.gross.loc[sell_day] - 0.1
 
 
-def test_momentum_books_the_move_across_a_missing_bar():
-    idx = pd.bdate_range("2020-01-01", periods=5)
-    closes = pd.DataFrame({"A": [100.0, 100.0, np.nan, 110.0, 110.0]}, index=idx)
-    returns = closes.ffill().pct_change(fill_method=None).fillna(0.0)
-    port, _, _ = drifting_portfolio(pd.DataFrame({"A": [1.0]}, index=idx[:1]), returns, 0)
-    assert (1 + port).prod() == pytest.approx(1.10)             # not dropped, not double counted
-
-
 def test_momentum_exits_a_name_whose_data_ends():
     data, bc, full = _demo()
     base = momentum_rotation(data, bc, full, DEFAULT)
@@ -136,17 +128,53 @@ def test_vol_target_respects_leverage_cap():
     assert out.gross.max() <= 1.5 + 1e-9
 
 
-def test_vol_target_charges_costs_only_on_its_own_leverage_changes():
+def test_vol_target_does_not_recharge_the_books_own_trades():
     idx = pd.bdate_range("2020-01-01", periods=300)
     r = pd.Series(np.random.default_rng(2).normal(0, 0.01, 300), index=idx)
     gross = np.where(np.arange(300) % 2, 0.4, 0.8)               # the book trades every day
-    cfg = DEFAULT.replace(VOL_TARGET=1e6, MAX_LEVERAGE=1.0, BORROW_RATE=0.0)  # L pinned at the cap
+    cfg = DEFAULT.replace(VOL_TARGET=1e6, MAX_LEVERAGE=1.0, BORROW_RATE=0.0)  # L pinned at 1.0
     free = apply_vol_target(_book(r, gross), cfg.replace(COST_BPS=0)).equity
     paid = apply_vol_target(_book(r, gross), cfg.replace(COST_BPS=10)).equity
-    lev = 1.0 / pd.Series(gross, index=idx).shift(1)
-    expected_drag = (lev.diff().abs() * pd.Series(gross, index=idx).shift(1) * 0.001).iloc[30:]
-    realised_drag = (free.pct_change() - paid.pct_change()).iloc[30:]   # after the vol warm-up
-    assert np.allclose(realised_drag, expected_drag, atol=1e-12)
+    pd.testing.assert_series_equal(free, paid)                  # constant L: the overlay never trades
+
+
+def test_vol_target_no_trade_band_limits_overlay_turnover():
+    idx = pd.bdate_range("2015-01-01", periods=1500)
+    q = pd.Series(np.random.default_rng(3).normal(0, 0.015, 1500), index=idx)
+    cfg = DEFAULT.replace(VOL_TARGET=0.10, MAX_LEVERAGE=5.0)
+    banded = apply_vol_target(_book(0.6 * q, 0.6), cfg).leverage
+    free = apply_vol_target(_book(0.6 * q, 0.6), cfg.replace(VOL_BAND=0.0)).leverage
+    assert (banded.diff().abs() > 0).sum() < 0.2 * (free.diff().abs() > 0).sum()
+
+
+def test_vol_target_gross_cap_holds_on_the_breakout_book():
+    # The breakout book buys at the open, after the overlay has set L from yesterday's gross.
+    data, bc, full = _demo(n_days=1500, seed=4)
+    book = build_strategy(data, bc, full, DEFAULT.replace(VOL_TARGET=0.30, MAX_LEVERAGE=1.5))
+    assert book.gross.max() <= 1.5 + 1e-9
+    assert book.leverage.max() > 1.2                             # the cap actually binds somewhere
+
+
+def test_momentum_missing_bar_through_the_engine():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    name = base.holdings.holdings.iloc[0].split(", ")[0]
+    trade_days = base.turnover[base.turnover > 0].index
+    gap_day = bc.index[bc.index.get_loc(trade_days[0]) + 7]     # mid-month: no rebalance that day
+    holed = {**data, name: data[name].drop(gap_day)}
+    book = momentum_rotation(holed, bc, full, DEFAULT)
+    after = bc.index[bc.index.get_loc(gap_day) + 1]
+    assert book.equity.loc[gap_day] != base.equity.loc[gap_day]  # the day's move is not seen...
+    assert book.equity.loc[after] == pytest.approx(base.equity.loc[after], rel=1e-12)  # ...until the next bar
+
+
+def test_momentum_does_not_trade_a_name_on_a_missing_bar():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    rebal = base.turnover[base.turnover > 0].index[3]
+    holed = {t: df.drop(rebal) for t, df in data.items()}       # no stock trades that day
+    book = momentum_rotation(holed, bc, full, DEFAULT)
+    assert base.turnover.loc[rebal] > 0 and book.turnover.loc[rebal] == 0
 
 
 @pytest.mark.parametrize("name", list(VARIANTS))

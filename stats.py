@@ -49,7 +49,7 @@ def probabilistic_sharpe(sr_per_period: float, benchmark_sr: float, n: int,
     return float(st.norm.cdf((sr_per_period - benchmark_sr) / se))
 
 
-def expected_max_sharpe(n_trials: int, var_trials: float) -> float:
+def expected_max_sharpe(n_trials: float, var_trials: float) -> float:
     """Expected maximum of n_trials Sharpe estimates when every true Sharpe is 0
     (Bailey & Lopez de Prado 2014, eq. 6), per-period units."""
     if n_trials < 2:
@@ -59,7 +59,7 @@ def expected_max_sharpe(n_trials: int, var_trials: float) -> float:
     return float(np.sqrt(var_trials) * ((1 - EULER_GAMMA) * z1 + EULER_GAMMA * z2))
 
 
-def deflated_sharpe(sr_per_period: float, n: int, n_trials: int, var_trials: float,
+def deflated_sharpe(sr_per_period: float, n: int, n_trials: float, var_trials: float,
                     skew: float = 0.0, kurt: float = 3.0) -> float:
     """DSR: PSR against the Sharpe the best of n_trials would reach by luck alone."""
     return probabilistic_sharpe(sr_per_period, expected_max_sharpe(n_trials, var_trials), n, skew, kurt)
@@ -107,18 +107,23 @@ def bootstrap_sharpe_diff(a: pd.Series, b: pd.Series, n_boot: int = 2000, mean_b
             "p_value": float((1 + count) / (1 + n_boot))}
 
 
+def sharpe_diff_se(sr_a: float, sr_b: float, rho: float, n: int, periods: int = TRADING_DAYS) -> float:
+    """Annualised SE of SR_a - SR_b for annual Sharpes from n correlated i.i.d.
+    normal observations (Jobson-Korkie with Memmel's correction)."""
+    a, b = sr_a / np.sqrt(periods), sr_b / np.sqrt(periods)
+    return float(np.sqrt((2 - 2 * rho + 0.5 * (a**2 + b**2 - 2 * a * b * rho**2)) / n * periods))
+
+
 def sharpe_diff_test(a: pd.Series, b: pd.Series) -> dict[str, float]:
     """Jobson-Korkie test with Memmel's correction for H0: SR_a = SR_b, assuming
     i.i.d. normal returns. An analytic cross-check on the bootstrap: the variance
     of the difference shrinks as the two return series become more correlated."""
     df = pd.concat([a, b], axis=1, join="inner").dropna().to_numpy()
-    n = len(df)
-    sa, sb = (df.mean(axis=0) / df.std(axis=0, ddof=1))
-    rho = np.corrcoef(df[:, 0], df[:, 1])[0, 1]
-    var = (2 - 2 * rho + 0.5 * (sa**2 + sb**2 - 2 * sa * sb * rho**2)) / n
-    z = (sa - sb) / np.sqrt(var)
-    return {"diff": float((sa - sb) * np.sqrt(TRADING_DAYS)), "se": float(np.sqrt(var * TRADING_DAYS)),
-            "z": float(z), "p_value": float(2 * st.norm.sf(abs(z))), "rho": float(rho)}
+    sr_a, sr_b = sharpe(df[:, 0]), sharpe(df[:, 1])
+    rho = float(np.corrcoef(df[:, 0], df[:, 1])[0, 1])
+    se = sharpe_diff_se(sr_a, sr_b, rho, len(df))
+    z = (sr_a - sr_b) / se
+    return {"diff": sr_a - sr_b, "se": se, "z": z, "p_value": float(2 * st.norm.sf(abs(z))), "rho": rho}
 
 
 def newey_west_alpha(r: pd.Series, bench: pd.Series, lags: int | None = None) -> dict[str, float]:

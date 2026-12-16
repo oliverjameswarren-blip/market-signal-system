@@ -4,6 +4,31 @@ The real-market numbers in the README were produced by v0.1. They have not been
 re-run on v0.2+ because Yahoo was not reachable from the machine used for these
 versions; the expected effect of each fix on them is noted.
 
+## v0.4
+
+- **Vol target could blow through its leverage cap.** The cap was MAX_LEVERAGE /
+  yesterday's gross, so a book 6% invested could be levered 25x, and the breakout
+  book then bought at the open on top of it (2.6x end-of-day gross on demo data;
+  one name could reach 150% of equity). Leverage now multiplies positions and is
+  capped at MAX_LEVERAGE itself, so gross never exceeds the cap. The per-unit
+  return used for the vol estimate divides by average exposure over the day, not
+  the previous close's. Leverage only moves outside a 10% no-trade band and is
+  held through cash days instead of resetting to 1.
+- **Momentum rebalanced at stale prices** on days a name had no bar; that name
+  now keeps its drifted weight. The final, partial month is no longer a decision date.
+- `significance.py` derives each trial's correlation with SPY from its logged
+  beta and volatility, and reports the Jobson-Korkie/Memmel z-score vs SPY and the
+  information ratio for every trial; the effective trial count uses the
+  one-factor lower bound on trial correlation; the deflated *information ratio*
+  is reported alongside the deflated Sharpe.
+- `Config.describe()` includes every non-default field, so two configurations
+  cannot be logged as the same trial.
+- Demo data is a one-factor market (SPY ~17% vol, stock betas 0.7-1.3) instead of
+  independent random walks.
+- Tests go through `momentum_rotation` for missing bars and gap-day rebalances,
+  check the gross cap on the breakout book with a changing gross, check the
+  no-trade band, and run a fast positive control (8 seeds) in CI.
+
 ## v0.3
 
 Engine

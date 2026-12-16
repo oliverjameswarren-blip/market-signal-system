@@ -63,8 +63,8 @@ def breakout_ensemble(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
                           market_ok=market_ok, member=member) for w in cfg.BREAKOUT_WINDOWS]
     equity = sum(bk.equity for bk in books).rename("Strategy")
     long_value = sum(bk.gross * bk.equity for bk in books)
-    trades = pd.concat([bk.trades.assign(window=w) for bk, w in zip(books, cfg.BREAKOUT_WINDOWS, strict=True)],
-                       ignore_index=True)
+    trades = pd.concat([bk.trades.assign(window=w) for bk, w in zip(books, cfg.BREAKOUT_WINDOWS, strict=True)
+                        if bk.trades is not None], ignore_index=True)
     return BookResult(equity=equity, gross=long_value / equity, trades=trades)
 
 
@@ -85,7 +85,8 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     """Month-end ranking: if SPY is above its 200-day MA, target equal weight in
     the TOP_N names with the highest 12-1 momentum that are above their own 200-day
     MA; otherwise cash. Decided at the close of month-end t, traded at the close of
-    t+1, then left to drift until the next rebalance. A held name that leaves the
+    t+1, then left to drift until the next rebalance. A name with no bar on the
+    trade day keeps its drifted weight. A held name that leaves the
     tradable set (universe exit, or end of its price history) is sold at the next
     close; after its last bar it is marked at its last close."""
     dates = bench_close.index
@@ -96,21 +97,24 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     above_trend = seen > seen.rolling(cfg.SLOW_MA).mean()
     regime = market_regime(full_bench_close, cfg).reindex(dates).fillna(False)
 
-    month_ends = closes.groupby(closes.index.to_period("M")).tail(1).index
-    decisions = {}
+    month_ends = closes.groupby(closes.index.to_period("M")).tail(1).index[:-1]  # last row may be mid-month
+    rows: dict[pd.Timestamp, pd.Series] = {}
     for d in month_ends:
         w = pd.Series(0.0, index=closes.columns)
         if regime.at[d]:
             ok = above_trend.loc[d] & momentum.loc[d].notna() & tradable.loc[d]
             top = momentum.loc[d][ok].nlargest(cfg.MOMENTUM_TOP_N).index
             w[top] = 1.0 / cfg.MOMENTUM_TOP_N           # unfilled slots stay in cash
-        decisions[d] = w
-    decisions = pd.DataFrame(decisions).T
+        rows[d] = w
+    decisions = pd.DataFrame(rows).T
 
     # Trade day = next trading day after the decision.
     nxt = pd.Series(dates[1:], index=dates[:-1])
     targets = decisions.loc[decisions.index.isin(nxt.index)]
     targets.index = pd.DatetimeIndex(nxt.loc[targets.index])
+    # A name with no bar on the trade day (halt, data gap) is not traded: keep its drifted weight.
+    gap = closes.isna() & tradable_mask(closes, None)
+    targets = targets.where(~gap.reindex(targets.index))
 
     # Forced exits: a held name not tradable at t's close is sold at t+1's close.
     held = targets.reindex(dates).ffill().fillna(0.0) > 0
@@ -134,32 +138,43 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
 
 
 def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
-    """Scale the book so its annualised volatility is about VOL_TARGET.
+    """Scale the book's positions by L so its annualised volatility is about VOL_TARGET.
 
-    The book's daily return is g * q, where g is gross exposure and q the return
-    per unit of exposure. With sigma_q estimated over the last VOL_LOOKBACK days
-    when the book was invested (to yesterday), leverage L = target / (sigma_q * g)
-    makes the expected book vol equal to the target while L * g <= MAX_LEVERAGE.
-    A half-cash book is therefore levered up, not left at half the target.
+    The book's daily return is g * q: g is gross exposure, q the return per unit
+    of exposure. sigma_q is estimated over the last VOL_LOOKBACK invested days, to
+    yesterday's close. The target leverage is target / (sigma_q * g_{t-1}), capped
+    at MAX_LEVERAGE. L multiplies positions, not equity, and the book's own gross
+    is at most 1, so overlay gross never exceeds MAX_LEVERAGE (and one name never
+    exceeds MAX_POSITION_PCT * MAX_LEVERAGE), even when the breakout book buys at
+    the open after L was set.
 
-    Costs: the underlying trades are already in the book's return and scale with
-    L. The overlay's own trades are |L_t - L_{t-1}| * g; borrow is charged on
-    exposure above 100% of equity."""
+    L is only changed when the target moves more than VOL_BAND from the current L
+    (a no-trade band), and is held unchanged through cash days. The book's own
+    trades are already costed inside its return; the overlay pays
+    |L_t - L_{t-1}| * g_{t-1} and borrow on exposure above 100% of equity."""
     r = book.equity.pct_change().fillna(0.0)
-    g_lag = book.gross.reindex(r.index).ffill().shift(1).fillna(0.0)
-    invested = g_lag > 0.05
-    q = (r / g_lag).where(invested)                              # NaN on cash days
+    g = book.gross.reindex(r.index).ffill().fillna(0.0)
+    g_lag = g.shift(1).fillna(0.0)
+    g_day = (g_lag + g) / 2          # breakout trades at the open: exposure during the day is between the two
+    invested = g_day > 0.05
+    q = (r / g_day).where(invested)
     sigma_q = q.rolling(cfg.VOL_LOOKBACK, min_periods=cfg.VOL_LOOKBACK // 3).std().shift(1) * np.sqrt(252)
-    lev = cfg.VOL_TARGET / (sigma_q * g_lag)
-    lev = lev.where(invested & np.isfinite(lev), 1.0)
-    lev = np.minimum(lev, cfg.MAX_LEVERAGE / g_lag.where(invested, 1.0))
-    exposure = lev * g_lag
-    borrow = (exposure - 1).clip(lower=0) * cfg.BORROW_RATE / 252
-    overlay_cost = lev.diff().abs().fillna(0.0) * g_lag * cfg.COST_BPS / 10_000
-    scaled = lev * r - borrow - overlay_cost
+    target = (cfg.VOL_TARGET / (sigma_q * g_lag)).clip(upper=cfg.MAX_LEVERAGE)
+    target = target.where((g_lag > 0.05) & np.isfinite(target)).to_numpy()
+
+    lev = np.empty(len(r))
+    cur = 1.0
+    for i, x in enumerate(target):
+        if not np.isnan(x) and abs(x / cur - 1) > cfg.VOL_BAND:
+            cur = x
+        lev[i] = cur
+    L = pd.Series(lev, index=r.index)
+    borrow = (L * g_day - 1).clip(lower=0) * cfg.BORROW_RATE / 252
+    overlay_cost = L.diff().abs().fillna(0.0) * g_lag * cfg.COST_BPS / 10_000
+    scaled = L * r - borrow - overlay_cost
     equity = (book.equity.iloc[0] * (1 + scaled).cumprod()).rename("Strategy")
-    gross = (lev * book.gross.reindex(r.index).ffill()).fillna(0.0)
-    return BookResult(equity=equity, gross=gross, trades=book.trades, holdings=book.holdings)
+    return BookResult(equity=equity, gross=L * g, trades=book.trades, holdings=book.holdings,
+                      leverage=L)
 
 
 def blend_with_core(book: BookResult, bench_close: pd.Series, cfg: Config) -> BookResult:

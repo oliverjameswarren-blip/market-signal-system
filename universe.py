@@ -16,6 +16,8 @@ advance, so nothing here uses information that wasn't public at the time.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import pandas as pd
 
 # Trading starts here: earlier members (Alcoa, Bank of America, HP, Kraft) left
@@ -59,10 +61,10 @@ NO_FREE_DATA = {"WBA": "taken private in 2025; Yahoo no longer serves its price 
 ALL_TICKERS = sorted(set(BASE_MEMBERS) | {t for _, added, removed in CHANGES for t in added + removed})
 
 
-def membership_intervals():
+def membership_intervals() -> dict[str, list[tuple[pd.Timestamp, pd.Timestamp | None]]]:
     """ticker -> list of (first member day, first non-member day or None)."""
     start = {t: pd.Timestamp(BASE_DATE) for t in BASE_MEMBERS}
-    out = {}
+    out: dict[str, list[tuple[pd.Timestamp, pd.Timestamp | None]]] = {}
     for date, added, removed in CHANGES:
         d = pd.Timestamp(date)
         for t in removed:
@@ -74,7 +76,7 @@ def membership_intervals():
     return out
 
 
-def membership_mask(dates, tickers):
+def membership_mask(dates: Iterable[pd.Timestamp], tickers: Iterable[str]) -> pd.DataFrame:
     """True where the ticker was a Dow member on that day (and on or after TRADING_START)."""
     dates = pd.DatetimeIndex(dates)
     mask = pd.DataFrame(False, index=dates, columns=list(tickers))

@@ -44,7 +44,8 @@ def universe_tickers(cfg: Config, current_only: bool = False, verbose: bool = Fa
     return [t for t in names if t not in universe.NO_FREE_DATA]
 
 
-def load(cfg: Config, demo: bool, start: str | None = None, current_only: bool = False):
+def load(cfg: Config, demo: bool, start: str | None = None,
+         current_only: bool = False) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     tickers = universe_tickers(cfg, current_only, verbose=True) + [cfg.BENCHMARK]
     print("Loading data...")
     data = make_demo_data(tickers) if demo else download_prices(tickers, start or cfg.START_DATE)
@@ -52,7 +53,8 @@ def load(cfg: Config, demo: bool, start: str | None = None, current_only: bool =
     return data, bench
 
 
-def prepare(cfg: Config, demo: bool, start: str | None):
+def prepare(cfg: Config, demo: bool, start: str | None
+            ) -> tuple[dict[str, pd.DataFrame], pd.Series, pd.Series, pd.DataFrame | None]:
     data, bench = load(cfg, demo, start)
     full_bench_close = bench["Close"]
     bench_close = full_bench_close.loc[full_bench_close.index[cfg.SLOW_MA + 60]:]  # skip warm-up
@@ -96,7 +98,8 @@ def cmd_backtest(cfg: Config, demo: bool, start: str | None = None, show_holdout
         print(f"\n=== Trade statistics ({label}; opened and closed inside it) ===")
         for k, v in trade_stats(trades).items():
             print(f"  {k:20s} {v:,.3f}" if isinstance(v, float) else f"  {k:20s} {v}")
-        trades.to_csv("trades.csv", index=False)
+        Path("results").mkdir(exist_ok=True)
+        trades.to_csv(f"results/trades{suffix(cfg)}.csv", index=False)
 
     if "Development" in results and not demo:
         n = log_experiment("backtest", cfg, list(data), results["Development"], show_holdout,

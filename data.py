@@ -78,13 +78,30 @@ def simulate_ohlc(
     )
 
 
-def make_demo_data(tickers: list[str], n_days: int = 2500, seed: int = 42) -> dict[str, pd.DataFrame]:
-    """Simulated prices with a small random drift, for exercising the code offline.
-    Not a null: drift is positive on average (about 10% a year)."""
+def make_demo_data(tickers: list[str], n_days: int = 2500, seed: int = 42,
+                   benchmark: str = "SPY") -> dict[str, pd.DataFrame]:
+    """Simulated one-factor market for exercising the code offline. Not a null.
+
+    The benchmark is a random walk with ~17% vol and ~10%/yr drift. Each stock is
+    its own random walk (idiosyncratic vol 13-32%/yr) times exp(beta * benchmark
+    log price), with beta in [0.7, 1.3]: the factor's open moves the stock's open
+    and its close moves the close, so a bar never contains the next day's move."""
     rng = np.random.default_rng(seed)
+    mkt = simulate_ohlc(n_days, 0.011, rng, drift=0.0004, start="2016-01-01")
+    m_open, m_close = np.log(mkt["Open"] / 100.0), np.log(mkt["Close"] / 100.0)
     out = {}
     for t in tickers:
-        drift = rng.normal(0.0004, 0.0003)
-        vol = rng.uniform(0.012, 0.03)
-        out[t] = simulate_ohlc(n_days, vol, rng, drift=drift, start="2016-01-01")
+        if t == benchmark:
+            out[t] = mkt
+            continue
+        beta = rng.uniform(0.7, 1.3)
+        idio = simulate_ohlc(n_days, rng.uniform(0.008, 0.02), rng, drift=rng.normal(0.0, 0.0002),
+                             start="2016-01-01")
+        f_open, f_close = np.exp(beta * m_open), np.exp(beta * m_close)
+        bar = idio.copy()
+        bar["Open"] = idio["Open"] * f_open
+        bar["Close"] = idio["Close"] * f_close
+        bar["High"] = np.maximum(idio["High"] * np.maximum(f_open, f_close), bar[["Open", "Close"]].max(axis=1))
+        bar["Low"] = np.minimum(idio["Low"] * np.minimum(f_open, f_close), bar[["Open", "Close"]].min(axis=1))
+        out[t] = bar
     return out
