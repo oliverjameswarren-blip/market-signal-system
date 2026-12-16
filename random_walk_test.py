@@ -15,7 +15,8 @@ Power: with the across-seed standard deviation s of the Sharpe and n seeds, the
 smallest mean Sharpe the test detects (5% two-sided, 80% power) is about
 (1.96 + 0.84) s / sqrt(n); it is printed as "MDE".
 
-Usage: python3 random_walk_test.py   (writes results/random_walk.txt and results/random_walk_runs.csv)
+Usage: python3 random_walk_test.py
+(writes results/random_walk.txt; per-run Sharpes go to the untracked results/random_walk_runs.csv)
 """
 from __future__ import annotations
 
