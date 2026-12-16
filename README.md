@@ -11,8 +11,8 @@ significance tests that account for how many variants were tried.
 The main finding is negative. With the stock list chosen with hindsight
 (today's largest companies), momentum's 2014-21 Sharpe was 1.07. On a list fixed
 in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
-0.90 for SPY. Every one of the 12 configurations run on those two universes had
-negative alpha against SPY.
+0.90 for SPY. All six variants on both of those universes had negative alpha
+against SPY.
 
 ## Results (development period 2014-21; the 2022+ holdout has not been opened)
 
@@ -35,15 +35,19 @@ correlation rho of the two return series (Jobson-Korkie/Memmel). The log records
 each run's beta and volatility, so rho = beta x vol_SPY / vol: 0.63 for momentum
 on the 2014 list and 0.62 on the Dow. That gives an SE of about 0.31 for
 (momentum - SPY), so the shortfalls are z = -1.5 and -1.2: underperformance is
-likely but not significant at 5%. The alpha regression is more direct: all 12
-non-hindsight trials have negative alpha, with information ratios from -0.51 to
--0.02.
+likely but not significant at 5% (the z-scores assume i.i.d. normal returns).
+The alpha regression is more direct: all 12 non-hindsight runs have negative
+alpha. Leaving out the vol-target rows, which v0.1 computed wrongly, the
+information ratios run from -0.36 to -0.02. SPY's Sharpe and vol (0.898, 0.170)
+are taken from the v0.1 result files.
 
-**Selection.** `results/experiments.csv` logs 19 distinct configurations. The
+**Selection.** `results/experiments.csv` logs 19 distinct trials (18
+configurations; the hindsight ensemble was run twice, under different code). The
 best hindsight result (1.07) has a deflated Sharpe of 0.90 against zero with the
 19 trials treated as independent, and 0.92 with N reduced for the correlation
-the trials share through SPY alone (a lower bound; variants of one book are far
-more correlated). Deflating the information ratio instead, the best hindsight
+the trials share through SPY (rho_i x rho_j: a one-factor approximation, and a
+lower bound if residual correlations are non-negative, which is likely for
+variants of the same book). Deflating the information ratio instead, the best hindsight
 result scores 0.54-0.76 and the best non-hindsight result (IR -0.02) under 0.1.
 Full tables: [`results/significance.txt`](results/significance.txt).
 
@@ -62,17 +66,20 @@ allowed to see 1 or 5 days of future prices (`Config.PEEK_DAYS`).
 |---|---|---|---|
 | Breakout | null, 0 bp | 0.04 | 1.2 |
 | Breakout | null, 10 bp | -0.07 | -2.3 |
-| Momentum | null, 0 bp | -0.00 | -0.1 |
-| Momentum | null, 10 bp | -0.04 | -1.6 |
+| Momentum | null, 0 bp | 0.01 | 0.4 |
+| Momentum | null, 10 bp | -0.03 | -1.2 |
 | Breakout | 1-day peek, 10 bp | 0.98 | 38 |
 | Breakout | 5-day peek, 10 bp | 2.59 | 106 |
-| Momentum | 1-day peek, 10 bp | -0.04 | -1.3 |
-| Momentum | 5-day peek, 10 bp | 0.24 | 8.6 |
+| Momentum | 1-day peek, 10 bp | -0.03 | -1.0 |
+| Momentum | 5-day peek, 10 bp | 0.26 | 9.2 |
 
 At zero cost neither rule differs from zero; with costs both lose about their
-trading costs. The planted leaks are caught, except the 1-day peek in momentum,
-which is expected: momentum trades at the close after its decision, so peeking
-one day only reveals the price it then trades at. The minimum detectable mean
+trading costs. Breakout's planted leaks are caught by a wide margin. Momentum's are
+weak by construction: it trades at the close after its decision, so a 1-day peek
+only reveals the price it then trades at, and 12-1 momentum skips the latest
+month, so a 5-day peek reaches only the 200-day trend filter, not the ranking.
+The test therefore has little power against short leaks in the momentum book;
+the truncation tests below are the main check there. The minimum detectable mean
 Sharpe at 100 seeds (5% two-sided, 80% power) is about 0.08.
 
 Two earlier versions of the simulator were wrong:
@@ -98,7 +105,7 @@ Two earlier versions of the simulator were wrong:
 | Sizing | 1% of equity at risk, max 15% per name, max 8 names; whole shares | equal weight in the top 5; unfilled slots in cash |
 | Between trades | shares held | weights drift with prices |
 | Costs | 10 bp per side on every fill | 10 bp on traded weight, \|target - drifted\| |
-| Missing bar | no trading; marked at last close | no trading (a rebalance keeps that name's drifted weight); the move is booked on the next bar |
+| Missing bar | no trading; marked at last close | no trading at a rebalance (the name keeps its drifted weight; a forced exit still sells at the last price); the move is booked on the next bar; indicators use the name's own bars |
 | Price history ends | sold at the last close (optimistic, see below) | sold at the next close, at the last price |
 | Universe exit | sold at the next open | sold at the next close |
 | Risk-free rate | 0 (overstates Sharpe when rates are high) | 0 |
@@ -112,16 +119,18 @@ further bar is coming. For a cash takeover that is close to reality; for a
 bankruptcy or a delisting after a gap it overstates the exit price.
 
 Vol targeting (`apply_vol_target`) multiplies the book's positions by L =
-target / (position vol x yesterday's gross), from vol measured to the previous
-close, capped at 1.5. The book's own gross is at most 1, so total gross stays
-under 1.5 even when the breakout book buys at the open after L was set. L only
-moves when the target is more than 10% away (a no-trade band); the overlay pays
-costs on its own leverage changes and borrow above 100% of equity.
+target / (book's realised vol over 60 days), capped at 1.5, so total gross stays
+under 1.5 even when the breakout book buys at the open. L for day t uses returns
+to close t-2 and is set at close t-1, one bar after its information like the
+books themselves. It only moves when the target is more than 10% away. For a
+breakout book that averages well under half invested, a 15% target is not
+reachable under the cap; the overlay mostly just levers the book 1.5x.
 
-Prices are Yahoo Finance split- and dividend-adjusted. No look-ahead is checked
-two ways: every variant is recomputed on truncated data and must reproduce the
-same history (`tests/test_strategies.py`, `tests/test_backtest.py`,
-`tests/test_signals.py`), and by the null test above.
+Prices are Yahoo Finance split- and dividend-adjusted. Look-ahead is checked two
+ways: every variant is recomputed on truncated data and must reproduce the same
+history (`tests/test_strategies.py`, `tests/test_backtest.py`,
+`tests/test_signals.py`), and by the null test above. Neither can catch the
+end-of-history exit described above, which is a modelling assumption.
 
 ## Known gaps
 
@@ -146,7 +155,7 @@ same history (`tests/test_strategies.py`, `tests/test_backtest.py`,
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 64 tests, offline, ~20 s
+pytest -q                         # 67 tests, offline, ~20 s
 python random_walk_test.py        # null test and positive control, ~10 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data

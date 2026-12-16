@@ -6,6 +6,7 @@ shared module, so tests are isolated and variants could run in parallel.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from dataclasses import dataclass
 
 
@@ -76,6 +77,8 @@ class Config:
                  "CORE_WEIGHT", "MOMENTUM_TOP_N", "COST_BPS", "WATCHLIST"}
         extra = [f"{f.name}={getattr(self, f.name)}" for f in dataclasses.fields(self)
                  if f.name not in shown and getattr(self, f.name) != f.default]
+        if self.UNIVERSE == "static" and self.WATCHLIST != Config.WATCHLIST:
+            extra.append("watchlist=" + hashlib.sha1(" ".join(self.WATCHLIST).encode()).hexdigest()[:8])
         return " | ".join([head, *extra])
 
 

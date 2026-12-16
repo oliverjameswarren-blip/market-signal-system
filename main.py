@@ -160,7 +160,8 @@ def cmd_compare(cfg: Config, demo: bool, start: str | None = None, show_holdout:
         curves[name] = equity.loc[a:b] / equity.loc[a:b].iloc[0] * cfg.INITIAL_CAPITAL
 
     spy_dev = bench_close.loc[cfg.DEV_START:cfg.DEV_END]
-    print_table(f"=== Development period {cfg.DEV_START} to {cfg.DEV_END} ===", compare_table(dev_curves, spy_dev))
+    print_table(f"=== Development period {spy_dev.index[0].date()} to {spy_dev.index[-1].date()} ===",
+                compare_table(dev_curves, spy_dev))
     print("Sharpe SE: Mertens (2002) with sample skew and kurtosis. Alpha t: OLS on SPY, Newey-West SEs.\n"
           "p JK-Memmel: analytic test of equal Sharpe vs SPY. p bootstrap: paired stationary bootstrap\n"
           "(2,000 resamples, mean block 20 days); Holm-adjusted across the six variants.")

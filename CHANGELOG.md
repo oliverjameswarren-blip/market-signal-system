@@ -4,6 +4,24 @@ The real-market numbers in the README were produced by v0.1. They have not been
 re-run on v0.2+ because Yahoo was not reachable from the machine used for these
 versions; the expected effect of each fix on them is noted.
 
+## v0.5
+
+- **Momentum warm-up and gap handling.** The 12-1 momentum and 200-day trend were
+  computed on prices already cut to the backtest window, so the book could not
+  trade for its first ~250 days (most of 2014 in the real-data runs since v0.2),
+  and one missing bar blanked a name's 200-day average for 200 days. Both are now
+  computed on each name's full own history and then aligned to trading days.
+- **Momentum bought names with no further data** when a name's last bar fell on a
+  decision date (bought at a stale price, sold the next day). No name is traded on
+  a day it has no bar.
+- **Vol target** now scales by the book's own realised vol instead of vol per unit
+  of exposure divided by yesterday's gross. The old form levered an empty
+  breakout book to the cap and threw away the book's own sizing (Sharpe 0.91 ->
+  0.62 on demo data; now 0.86). Leverage is lagged one more bar so the overlay
+  acts on information one bar old, like the books.
+- `describe()` adds a hash of a non-default watchlist; the demo `compare` header
+  shows the actual window.
+
 ## v0.4
 
 - **Vol target could blow through its leverage cap.** The cap was MAX_LEVERAGE /

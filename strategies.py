@@ -92,9 +92,15 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     dates = bench_close.index
     closes = pd.DataFrame({t: df["Close"] for t, df in data.items()}).reindex(dates)
     tradable = tradable_mask(closes, member)
-    seen = closes.shift(-cfg.PEEK_DAYS) if cfg.PEEK_DAYS else closes   # PEEK_DAYS: positive control only
-    momentum = seen.shift(21) / seen.shift(252) - 1
-    above_trend = seen > seen.rolling(cfg.SLOW_MA).mean()
+    # Indicators on each name's own bars, then aligned to trading days: a missing
+    # bar must not blank a 200-day average for the next 200 days.
+    mom_cols, trend_cols = {}, {}
+    for t, df in data.items():
+        c = df["Close"].shift(-cfg.PEEK_DAYS) if cfg.PEEK_DAYS else df["Close"]   # PEEK_DAYS: positive control only
+        mom_cols[t] = c.shift(21) / c.shift(252) - 1
+        trend_cols[t] = c > c.rolling(cfg.SLOW_MA).mean()
+    momentum = pd.DataFrame(mom_cols).reindex(dates)
+    above_trend = pd.DataFrame(trend_cols).reindex(dates).fillna(False).astype(bool)
     regime = market_regime(full_bench_close, cfg).reindex(dates).fillna(False)
 
     month_ends = closes.groupby(closes.index.to_period("M")).tail(1).index[:-1]  # last row may be mid-month
@@ -112,9 +118,9 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
     nxt = pd.Series(dates[1:], index=dates[:-1])
     targets = decisions.loc[decisions.index.isin(nxt.index)]
     targets.index = pd.DatetimeIndex(nxt.loc[targets.index])
-    # A name with no bar on the trade day (halt, data gap) is not traded: keep its drifted weight.
-    gap = closes.isna() & tradable_mask(closes, None)
-    targets = targets.where(~gap.reindex(targets.index))
+    # A name with no bar on the trade day (halt, data gap, history ended) is not
+    # traded: it keeps its drifted weight (zero if not held; forced exits below).
+    targets = targets.where(closes.notna().reindex(targets.index))
 
     # Forced exits: a held name not tradable at t's close is sold at t+1's close.
     held = targets.reindex(dates).ffill().fillna(0.0) > 0
@@ -140,36 +146,34 @@ def momentum_rotation(data: dict[str, pd.DataFrame], bench_close: pd.Series, ful
 def apply_vol_target(book: BookResult, cfg: Config) -> BookResult:
     """Scale the book's positions by L so its annualised volatility is about VOL_TARGET.
 
-    The book's daily return is g * q: g is gross exposure, q the return per unit
-    of exposure. sigma_q is estimated over the last VOL_LOOKBACK invested days, to
-    yesterday's close. The target leverage is target / (sigma_q * g_{t-1}), capped
-    at MAX_LEVERAGE. L multiplies positions, not equity, and the book's own gross
-    is at most 1, so overlay gross never exceeds MAX_LEVERAGE (and one name never
-    exceeds MAX_POSITION_PCT * MAX_LEVERAGE), even when the breakout book buys at
-    the open after L was set.
+    L = target / sigma, where sigma is the book's own realised vol over the last
+    VOL_LOOKBACK days, capped at MAX_LEVERAGE. Using the book's returns (rather than
+    return per unit of exposure) keeps the book's own sizing: a breakout book that
+    is mostly cash is not levered up just because it is empty.
 
-    L is only changed when the target moves more than VOL_BAND from the current L
-    (a no-trade band), and is held unchanged through cash days. The book's own
-    trades are already costed inside its return; the overlay pays
-    |L_t - L_{t-1}| * g_{t-1} and borrow on exposure above 100% of equity."""
+    Timing: L for day t uses returns to close t-2 and is set at close t-1, so the
+    overlay, like the books, acts one bar after the information it uses.
+    L multiplies positions and the book's own gross is at most 1, so overlay gross
+    never exceeds MAX_LEVERAGE. L only moves when the target is more than VOL_BAND
+    from it. Costs: the book's trades are already in its return; the overlay pays
+    |L_t - L_{t-1}| * g_{t-1} plus borrow on exposure above 100% of equity. Holding
+    L constant between changes is treated as costless (in practice it implies small
+    daily rebalancing, about L(L-1) |r| g)."""
     r = book.equity.pct_change().fillna(0.0)
     g = book.gross.reindex(r.index).ffill().fillna(0.0)
     g_lag = g.shift(1).fillna(0.0)
-    g_day = (g_lag + g) / 2          # breakout trades at the open: exposure during the day is between the two
-    invested = g_day > 0.05
-    q = (r / g_day).where(invested)
-    sigma_q = q.rolling(cfg.VOL_LOOKBACK, min_periods=cfg.VOL_LOOKBACK // 3).std().shift(1) * np.sqrt(252)
-    target = (cfg.VOL_TARGET / (sigma_q * g_lag)).clip(upper=cfg.MAX_LEVERAGE)
-    target = target.where((g_lag > 0.05) & np.isfinite(target)).to_numpy()
+    active = r.where(g_lag > 0.05)                                # vol of invested days only
+    sigma = active.rolling(cfg.VOL_LOOKBACK, min_periods=cfg.VOL_LOOKBACK // 3).std().shift(2) * np.sqrt(252)
+    target = (cfg.VOL_TARGET / sigma).clip(upper=cfg.MAX_LEVERAGE).to_numpy()
 
     lev = np.empty(len(r))
     cur = 1.0
     for i, x in enumerate(target):
-        if not np.isnan(x) and abs(x / cur - 1) > cfg.VOL_BAND:
+        if np.isfinite(x) and abs(x / cur - 1) > cfg.VOL_BAND:
             cur = x
         lev[i] = cur
     L = pd.Series(lev, index=r.index)
-    borrow = (L * g_day - 1).clip(lower=0) * cfg.BORROW_RATE / 252
+    borrow = (L * np.maximum(g, g_lag) - 1).clip(lower=0) * cfg.BORROW_RATE / 252
     overlay_cost = L.diff().abs().fillna(0.0) * g_lag * cfg.COST_BPS / 10_000
     scaled = L * r - borrow - overlay_cost
     equity = (book.equity.iloc[0] * (1 + scaled).cumprod()).rename("Strategy")

@@ -192,3 +192,34 @@ def test_every_variant_is_unchanged_by_future_data(name):
     # Stop before the last month: the short run's final partial month is a rebalance date for the core blend.
     stop = short.index[-25]
     pd.testing.assert_series_equal(short.loc[:stop], long.loc[:stop])
+
+
+def test_one_missing_bar_does_not_lock_a_name_out_of_momentum():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    name = base.holdings.holdings.iloc[5].split(", ")[0]
+    day = base.holdings["index"].iloc[5]
+    gap = bc.index[bc.index.get_loc(day) - 30]                  # a month before that decision
+    holed = momentum_rotation({**data, name: data[name].drop(gap)}, bc, full, DEFAULT)
+    assert holed.holdings.holdings.iloc[5] == base.holdings.holdings.iloc[5]
+
+
+def test_momentum_never_buys_a_name_after_its_last_bar():
+    data, bc, full = _demo()
+    base = momentum_rotation(data, bc, full, DEFAULT)
+    day = base.holdings["index"].iloc[4]                        # a month-end decision date
+    name = base.holdings.holdings.iloc[4].split(", ")[0]
+    assert name not in base.holdings.holdings.iloc[3].split(", ")   # a new buy on this date
+    cut = momentum_rotation({**data, name: data[name].loc[:day]}, bc, full, DEFAULT)
+    nxt = bc.index[bc.index.get_loc(day) + 1]
+    assert cut.turnover.loc[nxt] < base.turnover.loc[nxt]       # the buy at a stale price is skipped
+
+
+def test_vol_target_hits_target_on_a_book_with_changing_gross():
+    idx = pd.bdate_range("2012-01-01", periods=3000)
+    rng = np.random.default_rng(7)
+    gross = pd.Series(np.repeat(rng.uniform(0.3, 1.0, 60), 50), index=idx)   # exposure regimes
+    r = gross * rng.normal(0, 0.012, 3000)                        # book vol 6-19%
+    cfg = DEFAULT.replace(VOL_TARGET=0.10, MAX_LEVERAGE=5.0, COST_BPS=0, BORROW_RATE=0.0, VOL_BAND=0.0)
+    out = apply_vol_target(_book(r, gross.to_numpy()), cfg).equity.pct_change().iloc[100:]
+    assert out.std() * np.sqrt(252) == pytest.approx(0.10, rel=0.1)
