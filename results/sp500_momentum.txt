@@ -3,40 +3,40 @@ Holding months 2014-01 to 2021-12 (n = 96), equal weight, 10 bp per side on trad
 
 Coverage (December of each year): index members with a Yahoo price
       members  priced  share
-2012      497     356   0.72
-2013      497     365   0.73
-2014      499     372   0.75
-2015      502     387   0.77
-2016      506     407   0.80
-2017      505     422   0.84
-2018      505     434   0.86
-2019      505     445   0.88
-2020      505     453   0.90
-2021      505     459   0.91
+2012      497     358   0.72
+2013      497     367   0.74
+2014      499     374   0.75
+2015      502     389   0.77
+2016      506     409   0.81
+2017      505     424   0.84
+2018      505     436   0.86
+2019      505     448   0.89
+2020      505     456   0.90
+2021      505     462   0.91
 
 Decile  mean %/mo  ann. Sharpe  names  turnover/mo
-     1       1.31         0.55     42         0.57
-     2       1.20         0.70     41         1.10
-     3       1.32         0.91     41         1.32
-     4       1.22         0.92     41         1.43
-     5       1.33         1.06     41         1.48
-     6       1.16         0.97     41         1.49
-     7       1.14         0.93     41         1.46
-     8       0.90         0.82     41         1.40
-     9       1.26         1.15     41         1.21
+     1       1.32         0.56     42         0.58
+     2       1.19         0.69     42         1.11
+     3       1.32         0.92     42         1.32
+     4       1.22         0.92     42         1.43
+     5       1.34         1.06     42         1.47
+     6       1.14         0.96     41         1.49
+     7       1.18         0.98     42         1.45
+     8       0.88         0.80     42         1.40
+     9       1.26         1.16     42         1.21
     10       1.02         0.83     42         0.62
 
-WML gross    mean -0.29%/mo  ann. Sharpe -0.16
-WML net      mean -0.41%/mo  ann. Sharpe -0.22
+WML gross    mean -0.30%/mo  ann. Sharpe -0.16
+WML net      mean -0.42%/mo  ann. Sharpe -0.22
 Winners net  mean  0.96%/mo  ann. Sharpe  0.78
 SPY          mean  1.22%/mo  ann. Sharpe  1.07
 SE of an annual Sharpe over 8 years: about 0.35; 80% power at 5% needs a true Sharpe of about 0.99.
 
 Factor regressions (monthly, Newey-West t in brackets)
-  WML gross on UMD (n=96, R2 0.81): alpha -5.60%/yr [-1.9], Mom +1.50 [+14.8]
-  WML gross on FF3 + UMD (n=96, R2 0.83): alpha -3.48%/yr [-1.3], Mkt-RF -0.19 [-2.0], SMB -0.19 [-1.6], HML -0.16 [-1.3], Mom +1.31 [+14.9]
-  Winners net - RF on FF3 + UMD (n=96, R2 0.86): alpha -3.66%/yr [-2.2], Mkt-RF +1.01 [+22.3], SMB +0.13 [+1.9], HML +0.04 [+0.5], Mom +0.37 [+5.4]
+  WML gross on UMD (n=96, R2 0.81): alpha -5.67%/yr [-2.0], Mom +1.50 [+14.8]
+  WML gross on FF3 + UMD (n=96, R2 0.83): alpha -3.64%/yr [-1.4], Mkt-RF -0.19 [-1.9], SMB -0.18 [-1.6], HML -0.16 [-1.3], Mom +1.31 [+15.1]
+  Winners net - RF on FF3 + UMD (n=96, R2 0.87): alpha -3.66%/yr [-2.2], Mkt-RF +1.02 [+22.6], SMB +0.13 [+2.0], HML +0.04 [+0.6], Mom +0.37 [+5.7]
   Correlation of WML gross with UMD: 0.90
 
 Sensitivity: names whose price series ends earn -30% on exit
-  WML gross mean -0.29%/mo, Sharpe -0.16 (base -0.16)
+  WML gross mean -0.30%/mo, Sharpe -0.16 (base -0.16)

@@ -116,3 +116,28 @@ def test_run_covers_the_test_window_and_report_formats():
     spy = sm.month_end_prices(c[["S00"]])["S00"].pct_change()
     text = sm.format_report(res, sm.run(c, iv, delist_return=-0.3), factors, spy)
     assert "WML net" in text and "Correlation of WML gross with UMD" in text
+
+
+def test_download_retries_symbols_the_batch_dropped(monkeypatch):
+    yf = pytest.importorskip("yfinance")
+    dates = pd.bdate_range("2014-01-01", periods=3)
+
+    def fake_download(symbols, **kwargs):       # the batch loses BBB and CCC
+        return pd.concat({"Close": pd.DataFrame({"AAA": [1.0, 2.0, 3.0], "BBB": np.nan}, index=dates)}, axis=1)
+
+    class FakeTicker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        def history(self, **kwargs):
+            if self.symbol == "BBB":
+                return pd.DataFrame({"Close": [4.0, 5.0, 6.0]}, index=dates.tz_localize("America/New_York"))
+            return pd.DataFrame()
+
+    monkeypatch.setattr(yf, "download", fake_download)
+    monkeypatch.setattr(yf, "Ticker", FakeTicker)
+    monkeypatch.setattr(sm.time, "sleep", lambda s: None)
+    closes = sm.download_closes(["AAA", "BBB", "CCC"], "2014-01-01", "2014-01-07")
+    assert list(closes.columns) == ["AAA", "BBB"]
+    assert closes["BBB"].tolist() == [4.0, 5.0, 6.0]
+    assert closes.index.equals(dates) and closes.index.tz is None

@@ -19,6 +19,26 @@ Commits from v0.6 on are made as the work happens.
 - `stats.ols_newey_west`: multi-factor OLS with HAC errors (`newey_west_alpha`
   now uses it).
 
+### Data fix after the first real-data run
+
+The specification did not change. Both runs are reported; the first is in the
+commit before this one.
+
+- **First run:** 199 of 744 index tickers had no Yahoo prices; coverage 72%
+  (2012) to 91% (2021). WML gross -0.29%/mo (Sharpe -0.16), net -0.41%/mo
+  (-0.22), FF3 + UMD alpha -3.48%/yr (t -1.3), correlation with UMD 0.90.
+- **Bug:** three tickers were missing only because of outdated symbols. Yahoo
+  keeps Fiserv under FISV again, not FI; NLOK is now GEN; MMC is now MRSH.
+- **Second run:** 196 missing, coverage 72% to 91%. WML gross -0.30%/mo
+  (Sharpe -0.16), net -0.42%/mo (-0.22), FF3 + UMD alpha -3.64%/yr (t -1.4),
+  correlation with UMD 0.90.
+- Symbols missing from a batch download are now retried individually. This
+  recovered none of them: the remaining gaps are in Yahoo's data, including
+  names such as BK, EA and AVB whose pre-2022 daily history it no longer serves.
+- The -30% delisting sensitivity is uninformative here: Yahoo lacks the
+  delisted members altogether, so no series ends while its company is in the
+  index.
+
 ## v0.8.1
 
 - README cut to one page with an equity-curve figure (`figures.py`, built from

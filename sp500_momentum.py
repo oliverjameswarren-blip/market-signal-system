@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,11 +57,11 @@ DELIST_RETURN = 0.0
 # Yahoo keeps under the new ticker. Only renames of the same listed company.
 ALIASES = {
     "BRK.B": "BRK-B", "BF.B": "BF-B",
-    "FB": "META", "ANTM": "ELV", "ABC": "COR", "RE": "EG", "FISV": "FI",
+    "FB": "META", "ANTM": "ELV", "ABC": "COR", "RE": "EG",
     "PKI": "RVTY", "WLTW": "WTW", "COG": "CTRA", "FLT": "CPAY", "BLL": "BALL",
     "CTL": "LUMN", "UTX": "RTX", "DWDP": "DD", "KORS": "CPRI", "LB": "BBWI",
     "JEC": "J", "HRS": "LHX", "TMK": "GL", "HCN": "WELL", "SYMC": "GEN",
-    "ADS": "BFH", "HFC": "DINO",
+    "ADS": "BFH", "HFC": "DINO", "NLOK": "GEN", "MMC": "MRSH",
 }
 
 FRENCH_URLS = {
@@ -91,6 +92,34 @@ def yahoo_symbol(ticker: str) -> str:
 
 # ---------------------------------------------------------------- data
 
+def retry_missing(raw: pd.DataFrame, symbols: list[str], start: str, end: str,
+                  attempts: int = 3, pause: float = 2.0) -> pd.DataFrame:
+    """Fetch symbols the batch download returned nothing for, one at a time.
+    Stops early once a full pass recovers nothing."""
+    import yfinance as yf
+
+    missing = [s for s in symbols if s not in raw or raw[s].isna().all()]
+    found = {}
+    for k in range(attempts):
+        if k:
+            time.sleep(pause)
+        before = len(found)
+        for s in [s for s in missing if s not in found]:
+            try:
+                h = yf.Ticker(s).history(start=start, end=end, auto_adjust=True)
+            except Exception as e:  # one bad symbol must not stop the rest
+                print(f"  {s}: {e}")
+                continue
+            if "Close" in h and h["Close"].notna().any():
+                found[s] = h["Close"].set_axis(pd.to_datetime(h.index).tz_localize(None))
+        if len(found) in (before, len(missing)):
+            break
+    print(f"  individual retry: {len(found)} of {len(missing)} symbols recovered")
+    if not found:
+        return raw
+    return pd.concat([raw.drop(columns=list(found), errors="ignore"), pd.DataFrame(found)], axis=1).sort_index()
+
+
 def download_closes(tickers: list[str], start: str, end: str) -> pd.DataFrame:
     """Adjusted daily closes, columns named by point-in-time ticker."""
     import yfinance as yf
@@ -104,6 +133,7 @@ def download_closes(tickers: list[str], start: str, end: str) -> pd.DataFrame:
         parts.append(batch if isinstance(batch, pd.DataFrame) else batch.to_frame(unique[i]))
     raw = pd.concat(parts, axis=1)
     raw.index = pd.to_datetime(raw.index).tz_localize(None)
+    raw = retry_missing(raw, unique, start, end)
     closes = pd.DataFrame({t: raw[s] for t, s in symbols.items() if s in raw}, index=raw.index)
     closes = closes.dropna(axis=1, how="all")
     missing = sorted(set(tickers) - set(closes.columns))
