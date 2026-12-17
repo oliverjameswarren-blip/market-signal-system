@@ -23,7 +23,7 @@ Real Yahoo Finance data, current engine (v0.8), from the price snapshots in
 | Variant | 2014 list | Point-in-time Dow |
 |---|---|---|
 | 1. Breakout (55-day) | 0.26 | 0.14 |
-| 2. Ensemble 20/55/100 | 0.26 | 0.26 |
+| 2. Ensemble 20/55/100 | 0.25 | 0.26 |
 | 3. Breakout + market filter | 0.24 | 0.09 |
 | 4. Momentum (12-1, top 5) | 0.42 | 0.55 |
 | 5. Breakout, vol target 15% | 0.24 | 0.11 |
@@ -38,12 +38,12 @@ regenerated (see Known gaps).
 **Against SPY.** One Sharpe from 8 years of daily data has a standard error of
 about 0.35 (0.30-0.35 with a HAC correction for autocorrelation). The SE of a
 *difference* of two Sharpes shrinks with their correlation (Jobson-Korkie/Memmel):
-momentum's correlation with SPY is 0.63, so SE(momentum - SPY) is 0.30 and its
+momentum's correlation with SPY is 0.62-0.64, so SE(momentum - SPY) is 0.30-0.31 and its
 shortfalls are z = -1.6 (2014 list) and -1.1 (Dow). Newey-West alpha t-statistics
-run from -1.05 to -0.04. Across the six variants a few raw p-values fall below
-0.05 for the Dow breakout books, but none survives a Holm correction (smallest
-adjusted p = 0.16). The fair summary is "no evidence of alpha", with a caveat on
-power: at an SE of 0.30-0.38 only a Sharpe gap of about 0.85-1.05 would be
+run from -1.05 to -0.04. Several breakout variants have raw p-values below
+0.05 for a Sharpe *lower* than SPY's, but none survives a Holm correction across the six
+variants (smallest adjusted p: 0.16 analytic, 0.10 bootstrap, both on the Dow). The fair summary is "no evidence of alpha", with a caveat on
+power: at an SE of 0.30-0.38 (all variants except the SPY blend) only a Sharpe gap of about 0.85-1.05 would be
 detected with 80% probability, so the test could not have found a realistic edge
 either.
 
@@ -64,7 +64,7 @@ market exposure, not alpha.
 Yahoo's adjusted prices change in about the 6th significant figure between
 downloads, and that was enough to move the breakout Sharpe on the 2014 list
 between 0.20 and 0.29 across five downloads of the same settings: a marginal
-entry flips, and one trade changes the path after it. So every logged run reads a
+entry flips, and one trade changes the path after it. From v0.8, backtests read a
 saved snapshot (`data/prices_<universe>_<start>.csv.gz`, created on the first run;
 `--refresh` downloads again), and `robustness.py` reruns all variants with each
 bar scaled by (1 + e), e ~ N(0, 1e-6). Breakout Sharpes move by a few hundredths
@@ -72,7 +72,7 @@ under that noise (`results/robustness*.txt`); momentum does not move at all.
 Quote breakout results to one decimal place. Entries under 2% of equity are
 skipped, so leftover cash can't take one of the 8 slots with a sliver of a
 position; that alone cut the spread by 10-75%. The snapshots are not in the
-repo, because Yahoo's terms don't allow republishing its data; the experiment log
+repo, because Yahoo's terms may not allow republishing its data; the experiment log
 records a hash of the prices each run used.
 
 ### Look-ahead null test with a positive control
@@ -86,7 +86,7 @@ nothing in the live code paths exists only for the test.
 
 | Rule | Case | Mean Sharpe | t (100 seeds) |
 |---|---|---|---|
-| Breakout | null, 0 bp | 0.04 | 1.2 |
+| Breakout | null, 0 bp | 0.04 | 1.3 |
 | Breakout | null, 10 bp | -0.07 | -2.3 |
 | Momentum | null, 0 bp | 0.01 | 0.4 |
 | Momentum | null, 10 bp | -0.03 | -1.2 |
@@ -160,7 +160,8 @@ history (`tests/test_strategies.py`, `tests/test_backtest.py`,
 ## Known gaps
 
 - The 2014-list breakout figures sit near the top of their noise range (e.g.
-  0.26 against a median of 0.24); the cause is not yet understood.
+  0.26 against a median of 0.25) and most of the Dow ones near the bottom (0.14 against
+  0.15); the cause is not yet understood.
 - The hindsight list behind the 1.07 Sharpe (today's 20 largest, including META)
   was not saved before the watchlist was changed, so those log rows cannot be
   regenerated. Its two logged runs give different ensemble Sharpes (0.776 vs
