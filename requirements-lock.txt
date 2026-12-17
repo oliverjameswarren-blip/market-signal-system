@@ -1,8 +1,17 @@
-# Versions that produced results/ (Python 3.13). Install with: pip install -r requirements-lock.txt
-pandas==3.0.5
-numpy==2.5.3
-scipy==1.18.1
+# Versions that produced results/ (Python 3.14.8, macOS arm64). Install with: pip install -r requirements-lock.txt
+beautifulsoup4==4.15.0
+curl_cffi==0.17.1
+feedparser==6.0.14
+hypothesis==6.177.1
+lxml==6.2.1
 matplotlib==3.11.2
-pytest==9.1.1
-hypothesis==6.177.0
-ruff==0.16.9
+numpy==2.5.5
+pandas==3.1.2
+pytest==9.2.0
+python-dateutil==4.0.0
+requests==2.34.2
+ruff==0.17.7
+scipy==1.18.1
+tzdata==2026.6
+vaderSentiment==3.3.2
+yfinance==1.8.0

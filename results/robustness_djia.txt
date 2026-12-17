@@ -1,0 +1,10 @@
+Development-period Sharpe under price noise of 1e-06 (relative), 20 runs, universe=djia
+
+                       snapshot   min  median   max    sd
+variant                                                  
+1. Original breakout      0.143 0.139   0.152 0.165 0.008
+2. Ensemble 20/55/100     0.262 0.239   0.258 0.277 0.011
+3. Market filter          0.092 0.087   0.098 0.111 0.007
+4. Momentum ranking       0.548 0.548   0.548 0.548 0.000
+5. Vol target 15%         0.113 0.110   0.126 0.144 0.009
+6. 50% S&P core           0.721 0.719   0.724 0.730 0.003
