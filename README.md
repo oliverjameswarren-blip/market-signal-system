@@ -10,7 +10,8 @@ hindsight?
 It doesn't. With today's 20 largest companies as the universe, momentum's
 2014-21 Sharpe was 1.07. On a list fixed in January 2014 it is 0.42, and on
 point-in-time Dow membership 0.55, against 0.90 for SPY. Nothing tested beats
-SPY, and nothing is significant.
+SPY, and nothing is significant. Across the S&P 500 names with price data, the
+standard momentum spread lost money over the same years (below).
 
 ![equity curves](docs/equity.png)
 
@@ -35,8 +36,9 @@ Full tables: `results/real_compare_static.txt`, `results/real_compare_djia.txt`.
   t-statistics run from -1.05 to -0.04. No variant's difference from SPY
   survives a Holm correction.
 - **Power:** at these SEs only a Sharpe gap of about 1.0 would be detected with
-  80% probability, so "no evidence of alpha" is a weak statement. A bigger
-  universe is the fix (see below).
+  80% probability, so "no evidence of alpha" is a weak statement. The
+  S&P 500 test below has more names but the same eight years, so its power is
+  similar.
 - **Selection:** every run is logged (`results/experiments.csv`) and counted as a
   trial. The best candidate (half SPY) has a deflated Sharpe below 0.95
   ([`results/significance.txt`](results/significance.txt)).
@@ -46,6 +48,38 @@ Full tables: `results/real_compare_static.txt`, `results/real_compare_djia.txt`.
   significant figure, which moved the breakout Sharpe between 0.20 and 0.29.
   Runs now read a saved snapshot, and `robustness.py` reports the spread, so
   breakout figures are good to one decimal place.
+
+## S&P 500 momentum deciles
+
+The 20-30 stock books can't detect much, so `sp500_momentum.py` runs the
+standard test. Each month it ranks every stock that was in the S&P 500 at the
+time by its 12-1 return, then holds equal-weighted deciles for a month. It
+regresses winners-minus-losers (WML) on the Fama-French factors and UMD. The
+method was pushed to GitHub (ef81c31) before it was run on real data. Three
+ticker symbols were corrected after the first run; both runs are in the
+[changelog](CHANGELOG.md).
+
+| Holding months 2014-01 to 2021-12 (n = 96) | Mean %/month | Ann. Sharpe |
+|---|---|---|
+| WML, before costs | -0.30 | -0.16 |
+| WML, after 10 bp per side | -0.42 | -0.22 |
+| Winners decile, after costs | 0.96 | 0.78 |
+| SPY | 1.22 | 1.07 |
+
+- **Construction:** WML has a correlation of 0.90 with UMD (loading 1.31,
+  t = 15), so it measures the same thing as the academic factor. Momentum as a
+  whole had a weak 2014-21.
+- **Alpha:** on FF3 + UMD it is -3.6% a year (t = -1.4). The winners decile
+  alone, after costs, has an alpha of -3.7% a year (t = -2.2).
+- **Power:** over eight years only a true Sharpe of about 1.0 would be reliably
+  detected.
+- **Missing data:** Yahoo has no usable history for 196 of the 744 names;
+  coverage is 72% of members in 2012 and 91% in 2021. The gaps include delisted
+  companies and holes in Yahoo's own data. That is survivorship bias of unknown
+  size. It is also why the -30% delisting sensitivity changes nothing. Closing
+  the gap needs CRSP data.
+
+Full output: [`results/sp500_momentum.txt`](results/sp500_momentum.txt).
 
 ## Checking for look-ahead
 
@@ -59,13 +93,12 @@ up as a +0.21 momentum Sharpe on "random" data.
 
 Detail, engine assumptions, the reproducibility fix and known gaps (including
 an unsourced 2014 list) are in [`docs/methodology.md`](docs/methodology.md).
-Next test: point-in-time S&P 500 decile portfolios against the UMD factor.
 
 ## Running it
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 95 tests, offline, ~15 s
+pytest -q                         # 96 tests, offline, ~15 s
 python random_walk_test.py        # null test and positive control, ~8 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data

@@ -143,10 +143,10 @@ history (`tests/test_strategies.py`, `tests/test_backtest.py`,
   Bank of America and include Intel, which was smaller. The Dow universe
   (`universe.py`) is the sourced, point-in-time one and should be preferred.
 - 20-30 large caps with five held is concentrated stock-picking, not the
-  academic momentum factor. Point-in-time S&P 500 membership with decile
-  portfolios is the next test.
-- No factor model beyond the market (momentum should be tested against UMD), no
-  regime split, and a flat cost model with no market impact.
+  academic momentum factor. The S&P 500 decile study (README) is the wider
+  test; it lacks delisted names.
+- The 20-30 name books are tested only against the market (the S&P 500 study
+  uses FF3 + UMD), no regime split, and a flat cost model with no market impact.
 - The significance report works from logged summary statistics (normal i.i.d.
   returns, a one-factor bound on trial correlation). The v0.8 runs saved daily
   returns (`results/dev_returns*.csv`); the next step is to read them back for a
