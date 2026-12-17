@@ -9,6 +9,23 @@ experiment log has runs from 7 Oct and 18 Nov) but only put under git on
 16 Dec 2026, when v0.1-v0.5 were committed in one sitting from saved copies.
 Commits from v0.6 on are made as the work happens.
 
+## v0.9 (specification committed before running on real data)
+
+- `sp500_momentum.py`: 12-1 momentum deciles on point-in-time S&P 500
+  membership (`universe_data/sp500_membership.csv`, from fja05680/sp500),
+  equal weight, monthly, 10 bp per side, holding months 2014-01 to 2021-12.
+  Winners-minus-losers is regressed on Fama-French 3 factors + UMD with
+  Newey-West errors. Delisting return 0, with -30% as a sensitivity.
+- `stats.ols_newey_west`: multi-factor OLS with HAC errors (`newey_west_alpha`
+  now uses it).
+
+## v0.8.1
+
+- README cut to one page with an equity-curve figure (`figures.py`, built from
+  `results/dev_returns*.csv`); detail moved to `docs/methodology.md`.
+- Known gaps now says the 2014 list was typed from memory, not a dated source,
+  and appears to miss Amazon and Bank of America. No numbers changed.
+
 ## v0.8
 
 - **Real-data rerun.** Both universes re-run on the current engine. Momentum

@@ -158,13 +158,12 @@ def sharpe_diff_test(a: pd.Series, b: pd.Series) -> dict[str, float]:
     return {"diff": sr_a - sr_b, "se": se, "z": z, "p_value": float(2 * st.norm.sf(abs(z))), "rho": rho}
 
 
-def newey_west_alpha(r: pd.Series, bench: pd.Series, lags: int | None = None) -> dict[str, float]:
-    """OLS of daily returns on the benchmark, r = a + b * bench + e, with
-    Newey-West (Bartlett kernel) standard errors. Lags default to the
-    Newey-West (1994) rule floor(4 (n/100)^(2/9)). Alpha is annualised (x252)."""
-    df = pd.concat([r, bench], axis=1, join="inner").dropna().to_numpy()
-    n = len(df)
-    y, X = df[:, 0], np.column_stack([np.ones(n), df[:, 1]])
+def ols_newey_west(y: np.ndarray, X: np.ndarray, lags: int | None = None) -> dict[str, np.ndarray | int]:
+    """OLS of y on X (X should include a constant column) with Newey-West
+    (Bartlett kernel) standard errors. Lags default to the Newey-West (1994)
+    rule floor(4 (n/100)^(2/9))."""
+    y, X = np.asarray(y, dtype=float), np.asarray(X, dtype=float)
+    n = len(y)
     XtX_inv = np.linalg.inv(X.T @ X)
     coef = XtX_inv @ X.T @ y
     u = (y - X @ coef)[:, None] * X
@@ -174,8 +173,17 @@ def newey_west_alpha(r: pd.Series, bench: pd.Series, lags: int | None = None) ->
         g = u[k:].T @ u[:-k]
         S += (1 - k / (L + 1)) * (g + g.T)
     se = np.sqrt(np.diag(XtX_inv @ S @ XtX_inv))
+    return {"coef": coef, "se": se, "t": coef / se, "lags": L}
+
+
+def newey_west_alpha(r: pd.Series, bench: pd.Series, lags: int | None = None) -> dict[str, float]:
+    """OLS of daily returns on the benchmark, r = a + b * bench + e, with
+    Newey-West standard errors (see `ols_newey_west`). Alpha is annualised (x252)."""
+    df = pd.concat([r, bench], axis=1, join="inner").dropna().to_numpy()
+    fit = ols_newey_west(df[:, 0], np.column_stack([np.ones(len(df)), df[:, 1]]), lags)
+    coef, se = fit["coef"], fit["se"]
     return {"alpha_ann": float(coef[0] * TRADING_DAYS), "alpha_t": float(coef[0] / se[0]),
-            "beta": float(coef[1]), "beta_se": float(se[1]), "lags": L}
+            "beta": float(coef[1]), "beta_se": float(se[1]), "lags": fit["lags"]}
 
 
 def effective_trials(n_trials: int, mean_corr: float) -> float:
