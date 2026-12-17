@@ -8,55 +8,72 @@ momentum ranking (target weights that drift between rebalances), with a
 point-in-time universe, a look-ahead null test with a positive control, and
 significance tests that account for how many variants were tried.
 
-The main finding is negative. In the v0.1 real-data runs, with the stock list
-chosen with hindsight (today's largest companies), momentum's 2014-21 Sharpe was
-1.07. On a list fixed in January 2014 it was 0.45, and on point-in-time Dow membership 0.54, against
-0.90 for SPY. All six variants on both of those universes had negative alpha
-against SPY.
+The main finding is negative. With the stock list chosen with hindsight
+(today's largest companies), momentum's 2014-21 Sharpe was 1.07 (v0.1). Re-run
+on the current engine, it is 0.42 on a list fixed in January 2014 and 0.55 on
+point-in-time Dow membership, against 0.90 for SPY. Every variant on both
+universes has negative alpha against SPY, and none is significant.
 
 ## Results (development period 2014-21; the 2022+ holdout has not been opened)
 
-Real-market results from v0.1 of the engine. They have not been re-run since the
-v0.2/v0.3 fixes (see [CHANGELOG](CHANGELOG.md)) because Yahoo was not reachable
-from the machine used for those versions.
+Real Yahoo Finance data, current engine (v0.8), from the price snapshots in
+`data/` (see "Reproducibility"). Full tables: `results/real_compare_static.txt`,
+`results/real_compare_djia.txt`.
 
-| Universe | Momentum | Breakout | Best variant | SPY |
-|---|---|---|---|---|
-| Today's 20 largest (chosen with hindsight) | 1.07 | 0.72 | 1.07 (momentum) | 0.90 |
-| 20 largest as of Jan 2014 | 0.45 | 0.25 | 0.81 (50% SPY core*) | 0.90 |
-| Point-in-time Dow members | 0.54 | 0.16 | 0.74 (50% SPY core*) | 0.90 |
+| Variant | 2014 list | Point-in-time Dow |
+|---|---|---|
+| 1. Breakout (55-day) | 0.26 | 0.14 |
+| 2. Ensemble 20/55/100 | 0.26 | 0.26 |
+| 3. Breakout + market filter | 0.24 | 0.09 |
+| 4. Momentum (12-1, top 5) | 0.42 | 0.55 |
+| 5. Breakout, vol target 15% | 0.24 | 0.11 |
+| 6. 50% breakout + 50% SPY | 0.81 | 0.72 |
+| SPY | 0.90 | 0.90 |
 
 Annualised Sharpe ratios, risk-free rate 0 (3-month T-bills averaged under 1% a
-year over 2014-21). *Half SPY; v0.1 rebalanced it daily at no cost.
+year over 2014-21). For comparison, v0.1 (before the fixes in the CHANGELOG) gave
+0.45 and 0.54 for momentum, and 1.07 on the hindsight list, which cannot be
+regenerated (see Known gaps).
 
 **Against SPY.** One Sharpe from 8 years of daily data has a standard error of
-about 0.35. The SE of a *difference* of two Sharpes shrinks with their
-correlation (Jobson-Korkie/Memmel); from the logged beta and vol, rho = 0.63 for
-momentum on the 2014 list and 0.62 on the Dow, so SE(momentum - SPY) is about
-0.31 and the shortfalls are z = -1.5 and -1.2. Of the 10 usable non-hindsight
-runs (the v0.1 vol-target runs were computed wrongly and are left out of the
-evidence, though they count as trials), two have z below -1.96 on their own;
-after a Holm correction the smallest adjusted p is above 0.3, and no alpha
-t-statistic is below -1.0. The fair summary is "no evidence of alpha", with a
-caveat on power: with an SE of 0.31, only a Sharpe difference of about 0.87 (1.0 for
-the less SPY-like breakout runs) would
-be detected with 80% probability, so the test could not have found a realistic
-edge either.
-These z-scores assume i.i.d. returns because v0.1 saved no return series;
-`main.py compare` now saves them and reports a HAC (Newey-West) Sharpe SE next to
-the i.i.d. one.
+about 0.35 (0.30-0.35 with a HAC correction for autocorrelation). The SE of a
+*difference* of two Sharpes shrinks with their correlation (Jobson-Korkie/Memmel):
+momentum's correlation with SPY is 0.63, so SE(momentum - SPY) is 0.30 and its
+shortfalls are z = -1.6 (2014 list) and -1.1 (Dow). Newey-West alpha t-statistics
+run from -1.05 to -0.04. Across the six variants a few raw p-values fall below
+0.05 for the Dow breakout books, but none survives a Holm correction (smallest
+adjusted p = 0.16). The fair summary is "no evidence of alpha", with a caveat on
+power: at an SE of 0.30-0.38 only a Sharpe gap of about 0.85-1.05 would be
+detected with 80% probability, so the test could not have found a realistic edge
+either.
 
-**Selection.** `results/experiments.csv` logs 19 distinct trials. The hindsight
-runs count towards N but are not a candidate. The best candidate (50% SPY core on
-the 2014 list, Sharpe 0.81) has a deflated Sharpe of 0.71-0.85 against zero,
-depending on how trial correlation is treated: below 0.95, so not significant
-even against cash, and half of that book is SPY anyway. No candidate has a
-positive information ratio against SPY.
-Full tables: [`results/significance.txt`](results/significance.txt).
+**Selection.** `results/experiments.csv` logs every run; `significance.py` counts
+each distinct configuration under each code version as a trial (hindsight and
+v0.1-code runs count in N but are not candidates). The best candidate, the 50%
+SPY blend on the 2014 list, has a deflated Sharpe below 0.95 under every
+treatment of trial correlation, so it is not significant even against cash, and
+half of it is SPY. No candidate has a positive information ratio.
+Tables: [`results/significance.txt`](results/significance.txt).
 
-Breakout's base rule returned 1.5% a year on the 2014 list and 1.0% on the Dow
-(beta 0.18 and 0.25), with drawdowns of 15% and 20% against SPY's 34%: low
+Breakout's base rule returned 1.7% a year on the 2014 list and 0.9% on the Dow
+(beta 0.19 and 0.26), with drawdowns of 17% and 19% against SPY's 34%: low
 market exposure, not alpha.
+
+### Reproducibility
+
+Yahoo's adjusted prices change in about the 6th significant figure between
+downloads, and that was enough to move the breakout Sharpe on the 2014 list
+between 0.20 and 0.29 across five downloads of the same settings: a marginal
+entry flips, and one trade changes the path after it. So every logged run reads a
+saved snapshot (`data/prices_<universe>_<start>.csv.gz`, created on the first run;
+`--refresh` downloads again), and `robustness.py` reruns all variants with each
+bar scaled by (1 + e), e ~ N(0, 1e-6). Breakout Sharpes move by a few hundredths
+under that noise (`results/robustness*.txt`); momentum does not move at all.
+Quote breakout results to one decimal place. Entries under 2% of equity are
+skipped, so leftover cash can't take one of the 8 slots with a sliver of a
+position; that alone cut the spread by 10-75%. The snapshots are not in the
+repo, because Yahoo's terms don't allow republishing its data; the experiment log
+records a hash of the prices each run used.
 
 ### Look-ahead null test with a positive control
 
@@ -142,6 +159,8 @@ history (`tests/test_strategies.py`, `tests/test_backtest.py`,
 
 ## Known gaps
 
+- The 2014-list breakout figures sit near the top of their noise range (e.g.
+  0.26 against a median of 0.24); the cause is not yet understood.
 - The hindsight list behind the 1.07 Sharpe (today's 20 largest, including META)
   was not saved before the watchlist was changed, so those log rows cannot be
   regenerated. Its two logged runs give different ensemble Sharpes (0.776 vs
@@ -156,10 +175,10 @@ history (`tests/test_strategies.py`, `tests/test_backtest.py`,
   portfolios is the next test.
 - No factor model beyond the market (momentum should be tested against UMD), no
   regime split, and a flat cost model with no market impact.
-- Return series were not saved in v0.1, so the significance report assumes
-  normal i.i.d. returns and uses one-factor bounds on the trial correlation.
-  `compare` now saves them (`results/dev_returns*.csv`); the next step is to
-  read them back for a measured trial correlation matrix and PBO (CSCV).
+- The significance report works from logged summary statistics (normal i.i.d.
+  returns, a one-factor bound on trial correlation). The v0.8 runs saved daily
+  returns (`results/dev_returns*.csv`); the next step is to read them back for a
+  measured trial correlation matrix and PBO (CSCV).
 - The demo data (`--demo`) is a one-factor simulation for exercising the code.
   Each stock has a fixed drift, which is exactly what momentum exploits, so demo
   momentum shows positive alpha by construction.
@@ -168,11 +187,13 @@ history (`tests/test_strategies.py`, `tests/test_backtest.py`,
 
 ```bash
 pip install -r requirements.txt   # exact versions: requirements-lock.txt
-pytest -q                         # 84 tests, offline, ~15 s
+pytest -q                         # 86 tests, offline, ~15 s
 python random_walk_test.py        # null test and positive control, ~8 min
 python significance.py            # SEs and deflated Sharpe from the experiment log
 python main.py compare --demo     # full pipeline on simulated data
-python main.py compare --universe djia   # real data (needs Yahoo access; logged)
+python main.py compare                  # real data: downloads once to data/, then reads the snapshot
+python main.py compare --universe djia   # point-in-time Dow
+python robustness.py                     # Sharpe spread under 1e-6 price noise
 python main.py scan --equity 25000       # today's signals (news / Form 4 filters need network)
 ```
 

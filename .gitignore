@@ -11,3 +11,4 @@ compare*.png
 .hypothesis/
 .ruff_cache/
 results/random_walk_runs.csv
+data/

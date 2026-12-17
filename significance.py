@@ -39,11 +39,10 @@ from stats import (
 # Runs on the "today's largest companies" list (results/real_data_v1/today_largest_hindsight.txt).
 # They count towards the number of trials but are not a candidate result.
 HINDSIGHT_RUNS_BEFORE = pd.Timestamp("2026-10-07 22:21")
-CURRENT_CODE_FROM = pd.Timestamp("2026-12-17")
 
 
 DEV_DAYS = 2015                      # NYSE trading days, 2 Jan 2014 to 31 Dec 2021 (SPY bars in that window)
-SPY_SHARPE, SPY_VOL = 0.898, 0.170   # SPY over the development period, from the v0.1 result files
+SPY_SHARPE, SPY_VOL = 0.898, 0.170   # SPY over the development period (results/real_compare_static.txt)
 
 
 def vs_spy(trials: pd.DataFrame) -> pd.DataFrame:
@@ -91,12 +90,16 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
     log["universe"] = log["settings"].str.extract(r"universe=(\w+)", expand=False).fillna("static")
     log["hindsight"] = pd.to_datetime(log["time"]) < HINDSIGHT_RUNS_BEFORE
     log.loc[log.hindsight, "universe"] = "hindsight"
-    # Runs before the v0.7 real-data rerun used v0.1 code (its vol target was wrong): they
-    # count as trials, since they were tried, but are not evidence.
-    log["current"] = pd.to_datetime(log["time"]) >= CURRENT_CODE_FROM
-    # A trial is a distinct configuration: reruns of the same settings under the same code
-    # (e.g. on a fresh download) are not new trials; the latest run stands.
-    trials = log.drop_duplicates(subset=["settings", "hindsight", "current"], keep="last").copy()
+    # A trial is a configuration under a given commit: reruns of the same settings on the
+    # same code collapse (the latest stands), a code change makes a new trial. v0.1 runs
+    # logged no commit. Only the latest commit's runs are candidates; the rest were tried,
+    # so they count in N.
+    log["code"] = log["git"].fillna("v0.1") if "git" in log else "v0.1"
+    log.loc[log["code"].isin(["n/a", ""]), "code"] = "v0.1"
+    log["current"] = log["code"] == log["code"].iloc[-1]
+    names = log[log["name"] != "backtest"].groupby("settings")["name"].last()
+    log["name"] = log["settings"].map(names).fillna(log["name"])
+    trials = log.drop_duplicates(subset=["settings", "hindsight", "code"], keep="last").copy()
     n_trials = len(trials)
     years = DEV_DAYS / TRADING_DAYS
 
@@ -121,9 +124,9 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
     text = (
         f"Development period 2014-21: {DEV_DAYS} NYSE trading days ({years:.2f} years); "
         f"{n_trials} distinct logged trials (repeat runs removed)\n"
-        f"SPY: Sharpe {SPY_SHARPE}, vol {SPY_VOL} (results/real_data_v1/*.txt). rho = beta * vol_SPY / vol.\n\n"
+        f"SPY: Sharpe {SPY_SHARPE}, vol {SPY_VOL} (results/real_compare_static.txt). rho = beta * vol_SPY / vol.\n\n"
         + trials[cols].to_string(index=False, float_format=fmt)
-        + f"\n\nCurrent-code (v0.7+) trials ({len(non_h)}):\n"
+        + f"\n\nLatest-commit trials ({len(non_h)}):\n"
         + f"  z vs SPY from {non_h['z'].min():.2f} to {non_h['z'].max():.2f}; "
         + f"{(non_h['p z'] < 0.05).sum()} below -1.96 unadjusted; smallest Holm-adjusted p = {holm_z:.3f}\n"
         + f"  alpha t from {non_h['alpha t'].min():.2f} to {non_h['alpha t'].max():.2f}; "

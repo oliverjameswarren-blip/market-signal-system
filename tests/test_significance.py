@@ -4,13 +4,12 @@ import significance
 
 
 def _log(tmp_path):
-    """The committed log, plus current-code rows if it has none yet (copies of the
-    v0.1 non-hindsight rows, re-dated), so the report always has candidates."""
+    """The committed log, plus rows from a logged commit if it has none yet (copies of
+    the v0.1 non-hindsight rows), so the report always has candidates."""
     log = pd.read_csv("results/experiments.csv")
-    t = pd.to_datetime(log["time"])
-    if not (t >= significance.CURRENT_CODE_FROM).any():
-        extra = log[t >= significance.HINDSIGHT_RUNS_BEFORE].copy()
-        extra["time"] = "2026-12-17 12:00"
+    if "git" not in log or log["git"].dropna().isin(["n/a"]).all():
+        extra = log[pd.to_datetime(log["time"]) >= significance.HINDSIGHT_RUNS_BEFORE].copy()
+        extra["time"], extra["git"] = "2026-12-17 12:00", "abc1234"
         log = pd.concat([log, extra])
     path = tmp_path / "log.csv"
     log.to_csv(path, index=False)
@@ -27,7 +26,8 @@ def test_report_runs_on_the_logged_trials(tmp_path):
     out = tmp_path / "sig.txt"
     trials = significance.main(log_path=_log(tmp_path), out=str(out))
     assert len(trials) >= 19
-    assert trials.current.sum() >= 12
+    assert trials.current.sum() >= 6
+    assert not (trials["name"] == "backtest").any()
     text = out.read_text()
     assert "Deflated Sharpe of the best candidate" in text and "Holm-adjusted" in text
     assert trials.loc[trials.hindsight, "universe"].eq("hindsight").all()

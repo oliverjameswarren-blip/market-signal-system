@@ -1,13 +1,30 @@
 # Changelog
 
-The real-market numbers in the README were produced by v0.1. They have not been
-re-run on v0.2+ because Yahoo was not reachable from the machine used for these
-versions; the expected effect of each fix on them is noted.
+The README's real-market numbers come from v0.8 on real data (re-run 17 Dec 2026
+on a machine with Yahoo access). Earlier entries note what each fix was expected
+to do to the v0.1 numbers.
 
 A note on the git history: the project was developed from October 2026 (the
 experiment log has runs from 7 Oct and 18 Nov) but only put under git on
 16 Dec 2026, when v0.1-v0.5 were committed in one sitting from saved copies.
 Commits from v0.6 on are made as the work happens.
+
+## v0.8
+
+- **Real-data rerun.** Both universes re-run on the current engine. Momentum
+  0.42 (2014 list) and 0.55 (Dow) against SPY's 0.90, vs 0.45 and 0.54 in v0.1;
+  the conclusion is unchanged.
+- **Results depended on the download.** Yahoo's adjusted prices differ in about
+  the 6th significant figure between downloads, which moved the 2014-list
+  breakout Sharpe between 0.20 and 0.29 for identical settings. Backtests now read
+  a saved price snapshot (`data/`, not published; `--refresh` re-downloads), and
+  `robustness.py` reports the spread under 1e-6 noise (one factor per bar, so the
+  bar stays consistent and highs are not pushed up).
+- Entries under 2% of equity are skipped (`MIN_POSITION_PCT`): slivers bought
+  with leftover cash were taking slots and made the results fragile.
+- `significance.py`: a trial is a configuration under a given commit (reruns on
+  the same commit collapse; a code change makes a new trial). Candidates are the
+  latest commit's runs. Names come from `compare`, not `backtest`.
 
 ## v0.7
 
