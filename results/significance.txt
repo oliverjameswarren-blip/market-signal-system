@@ -1,4 +1,4 @@
-Development period 2014-21: 2015 NYSE trading days (8.00 years); 19 distinct logged trials (repeat runs removed)
+Development period 2014-21: 2015 NYSE trading days (8.00 years); 32 distinct logged trials (repeat runs removed)
 SPY: Sharpe 0.898, vol 0.17 (results/real_data_v1/*.txt). rho = beta * vol_SPY / vol.
 
             time                  name  universe  dev Sharpe    SE  PSR(0)   rho  SR - SPY  SE diff      z     IR  alpha t
@@ -21,33 +21,46 @@ SPY: Sharpe 0.898, vol 0.17 (results/real_data_v1/*.txt). rho = beta * vol_SPY /
 2026-11-18 19:00   4. Momentum ranking      djia       0.544 0.354   0.938 0.623    -0.354    0.307 -1.152 -0.020   -0.056
 2026-11-18 19:00     5. Vol target 15%      djia      -0.005 0.354   0.495 0.490    -0.903    0.357 -2.525 -0.510   -1.442
 2026-11-18 19:00       6. 50% S&P core      djia       0.737 0.354   0.981 0.940    -0.161    0.123 -1.312 -0.314   -0.887
+2026-12-17 11:22  1. Original breakout    static       0.240 0.354   0.751 0.437    -0.658    0.376 -1.752 -0.168   -0.476
+2026-12-17 11:22 2. Ensemble 20/55/100    static       0.231 0.354   0.743 0.459    -0.667    0.368 -1.813 -0.205   -0.578
+2026-12-17 11:22      3. Market filter    static       0.206 0.354   0.720 0.435    -0.692    0.376 -1.839 -0.205   -0.580
+2026-12-17 11:22   4. Momentum ranking    static       0.421 0.354   0.883 0.635    -0.477    0.302 -1.578 -0.193   -0.546
+2026-12-17 11:22     5. Vol target 15%    static       0.210 0.354   0.724 0.435    -0.688    0.376 -1.828 -0.201   -0.568
+2026-12-17 11:22       6. 50% S&P core    static       0.798 0.354   0.988 0.947    -0.100    0.115 -0.871 -0.164   -0.462
+2026-12-17 11:22  1. Original breakout      djia       0.176 0.354   0.691 0.486    -0.722    0.359 -2.011 -0.298   -0.842
+2026-12-17 11:22 2. Ensemble 20/55/100      djia       0.262 0.354   0.770 0.505    -0.636    0.352 -1.807 -0.222   -0.627
+2026-12-17 11:22      3. Market filter      djia       0.130 0.354   0.643 0.474    -0.768    0.363 -2.117 -0.337   -0.953
+2026-12-17 11:22   4. Momentum ranking      djia       0.548 0.354   0.939 0.623    -0.350    0.307 -1.140 -0.015   -0.043
+2026-12-17 11:22     5. Vol target 15%      djia       0.157 0.354   0.671 0.489    -0.742    0.358 -2.073 -0.324   -0.916
+2026-12-17 11:22       6. 50% S&P core      djia       0.733 0.354   0.981 0.934    -0.165    0.129 -1.278 -0.294   -0.832
+2026-12-17 11:22              backtest    static       0.247 0.354   0.758 0.436    -0.651    0.376 -1.732 -0.160   -0.453
 
-Non-hindsight trials, excluding the v0.1 vol-target runs (10):
-  z vs SPY from -2.17 to -0.84; 2 below -1.96 unadjusted; smallest Holm-adjusted p = 0.304
-  alpha t from -1.01 to -0.06; smallest Holm-adjusted p = 1.000
-Holm controls the chance of any false rejection across the 10 trials; it ignores their
+Non-hindsight trials, excluding the v0.1 vol-target runs (21):
+  z vs SPY from -2.17 to -0.84; 4 below -1.96 unadjusted; smallest Holm-adjusted p = 0.638
+  alpha t from -1.01 to -0.04; smallest Holm-adjusted p = 1.000
+Holm controls the chance of any false rejection across the 21 trials; it ignores their
 dependence, so it is conservative.
 
 Trial correlation: 0.31 is a one-factor bound from common SPY exposure
 (corr(i, j) >= rho_i rho_j if residual correlations are non-negative). Variants of one
 book share far more, so N_eff is probably lower.
 Power: the SE of a Sharpe difference vs SPY is about 0.36, so the
-smallest difference detected with 80% power at 5% is about 1.00.
+smallest difference detected with 80% power at 5% is about 1.01.
 
 Deflated Sharpe of the best candidate (hindsight and v0.1 vol-target runs counted in N,
 not candidates; 0.95 would be significant at 5%):
 
                    trial  dev Sharpe                                    method      N  E[max | no skill]  deflated
-6. 50% S&P core (static)       0.806              N = 19, cross-trial variance 19.000              0.454     0.840
-6. 50% S&P core (static)       0.806 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.712
-6. 50% S&P core (static)       0.806              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.848
+6. 50% S&P core (static)       0.806              N = 32, cross-trial variance 32.000              0.484     0.819
+6. 50% S&P core (static)       0.806 N_eff at rho = 0.31 (SPY factor), var 1/n 22.392              0.690     0.629
+6. 50% S&P core (static)       0.806              N_eff at rho = 0.75, var 1/n  8.750              0.533     0.780
 
 Deflated information ratio (alpha over SPY, so SPY is the bar) of the best candidate:
 
                      trial     IR                                    method      N  E[max | no skill]  deflated
-4. Momentum ranking (djia) -0.020              N = 19, cross-trial variance 19.000              0.188     0.279
-4. Momentum ranking (djia) -0.020 N_eff at rho = 0.31 (SPY factor), var 1/n 13.483              0.609     0.038
-4. Momentum ranking (djia) -0.020              N_eff at rho = 0.75, var 1/n  5.500              0.442     0.096
+4. Momentum ranking (djia) -0.015              N = 32, cross-trial variance 32.000              0.191     0.280
+4. Momentum ranking (djia) -0.015 N_eff at rho = 0.31 (SPY factor), var 1/n 22.392              0.690     0.023
+4. Momentum ranking (djia) -0.015              N_eff at rho = 0.75, var 1/n  8.750              0.533     0.061
 
 The hindsight runs stay in N (they were tried) but are not a candidate result: their
 universe was chosen with knowledge of 2014-21 performance.

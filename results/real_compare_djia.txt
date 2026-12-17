@@ -1,0 +1,36 @@
+  i WBA left out: taken private in 2025; Yahoo no longer serves its price history
+Loading data...
+  i DOW only has data from 2019-03-20 (listed later)
+  running 1. Original breakout...
+  running 2. Ensemble 20/55/100...
+  running 3. Market filter...
+  running 4. Momentum ranking...
+  running 5. Vol target 15%...
+  running 6. 50% S&P core...
+
+=== Development period 2014-01-02 to 2021-12-31 ===
+                      1. Original breakout  2. Ensemble 20/55/100  3. Market filter  4. Momentum ranking  5. Vol target 15%  6. 50% S&P core  S&P 500 (SPY)
+CAGR                                 0.012                  0.020             0.008                0.078              0.012            0.079          0.148
+Volatility                           0.091                  0.089             0.089                0.161              0.126            0.113          0.170
+Sharpe                               0.176                  0.262             0.130                0.548              0.156            0.733          0.898
+Sharpe SE                            0.355                  0.356             0.355                0.356              0.355            0.361          0.364
+Sharpe SE (HAC)                      0.344                  0.347             0.343                0.313              0.341            0.349            NaN
+Years for PSR(0)=95%                87.776                 39.987           161.706                9.151            111.240            5.248            NaN
+Max drawdown                        -0.178                 -0.170            -0.191               -0.204             -0.242           -0.203         -0.337
+Beta vs SPY                          0.259                  0.265             0.248                0.589              0.364            0.621          1.000
+Alpha (ann.)                        -0.024                 -0.017            -0.026               -0.002             -0.036           -0.012            NaN
+Alpha t (NW)                        -0.816                 -0.600            -0.921               -0.041             -0.896           -0.812            NaN
+Sharpe - SPY                        -0.722                 -0.637            -0.768               -0.351             -0.742           -0.165            NaN
+SE of diff                           0.359                  0.352             0.363                0.307              0.358            0.129            NaN
+corr w/ SPY                          0.486                  0.505             0.474                0.623              0.489            0.933            NaN
+p JK-Memmel                          0.044                  0.071             0.034                0.254              0.038            0.202            NaN
+p bootstrap                          0.033                  0.055             0.024                0.239              0.029            0.208            NaN
+p JK-Memmel Holm                     0.205                  0.213             0.205                0.405              0.205            0.405            NaN
+p bootstrap Holm                     0.147                  0.165             0.147                0.417              0.147            0.417            NaN
+Sharpe SE: Mertens (2002) with sample skew and kurtosis. Alpha t: OLS on SPY, Newey-West SEs.
+p JK-Memmel: analytic test of equal Sharpe vs SPY. p bootstrap: paired stationary bootstrap
+(2,000 resamples, mean block 20 days). Both also Holm-adjusted across the six variants.
+Sharpe SE (HAC): no i.i.d. assumption. Years for PSR(0)=95%: minimum track record length.
+
+Holdout hidden; --holdout reveals it.
+Saved chart to compare_djia.png
