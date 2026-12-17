@@ -9,6 +9,7 @@ Options: --universe djia, --demo (simulated data, never logged), --holdout (reve
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,7 +17,7 @@ import pandas as pd
 import risk
 from backtest import performance, trade_stats, trades_in_window
 from config import DEFAULT, Config
-from data import download_prices, make_demo_data
+from data import download_prices, load_snapshot, make_demo_data, save_snapshot
 from reporting import EXPERIMENT_LOG, RESULTS, data_hash, log_experiment, plot, print_table, save_returns
 from signals import add_indicators, score_latest
 from stats import (
@@ -53,18 +54,36 @@ def universe_tickers(cfg: Config, current_only: bool = False, verbose: bool = Fa
     return [t for t in names if t not in universe.NO_FREE_DATA]
 
 
-def load(cfg: Config, demo: bool, start: str | None = None,
-         current_only: bool = False) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+SNAPSHOTS = Path(__file__).resolve().parent / "data"
+
+
+def snapshot_path(cfg: Config, start: str | None) -> Path:
+    return SNAPSHOTS / f"prices_{cfg.UNIVERSE}_{start or cfg.START_DATE}.csv.gz"
+
+
+def load(cfg: Config, demo: bool, start: str | None = None, current_only: bool = False,
+         refresh: bool = False) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+    """Backtests read the saved price snapshot (data/), downloading it once; the
+    live scan (current_only) always downloads."""
     tickers = universe_tickers(cfg, current_only, verbose=True) + [cfg.BENCHMARK]
     print("Loading data...")
-    data = make_demo_data(tickers) if demo else download_prices(tickers, start or cfg.START_DATE)
+    path = snapshot_path(cfg, start)
+    if demo:
+        data = make_demo_data(tickers)
+    elif not current_only and path.exists() and not refresh:
+        data = load_snapshot(path)
+        print(f"  prices from {path.relative_to(SNAPSHOTS.parent)} (--refresh to download again)")
+    else:
+        data = download_prices(tickers, start or cfg.START_DATE)
+        if not current_only:
+            save_snapshot(data, path)
     bench = data.pop(cfg.BENCHMARK)
     return data, bench
 
 
-def prepare(cfg: Config, demo: bool, start: str | None
+def prepare(cfg: Config, demo: bool, start: str | None, refresh: bool = False
             ) -> tuple[dict[str, pd.DataFrame], pd.Series, pd.Series, pd.DataFrame | None]:
-    data, bench = load(cfg, demo, start)
+    data, bench = load(cfg, demo, start, refresh=refresh)
     full_bench_close = bench["Close"]
     bench_close = full_bench_close.loc[full_bench_close.index[cfg.SLOW_MA + 60]:]  # skip warm-up
     member = None
@@ -78,8 +97,9 @@ def suffix(cfg: Config) -> str:
     return "" if cfg.UNIVERSE == "static" else f"_{cfg.UNIVERSE}"
 
 
-def cmd_backtest(cfg: Config, demo: bool, start: str | None = None, show_holdout: bool = False) -> None:
-    data, bench_close, full_bench_close, member = prepare(cfg, demo, start)
+def cmd_backtest(cfg: Config, demo: bool, start: str | None = None, show_holdout: bool = False,
+                 refresh: bool = False) -> None:
+    data, bench_close, full_bench_close, member = prepare(cfg, demo, start, refresh)
     book = build_strategy(data, bench_close, full_bench_close, cfg, member)
     equity = book.equity
     spy_equity = cfg.INITIAL_CAPITAL * bench_close / bench_close.iloc[0]
@@ -155,9 +175,10 @@ def compare_table(dev_curves: dict[str, pd.Series], spy_close: pd.Series) -> pd.
     return table
 
 
-def cmd_compare(cfg: Config, demo: bool, start: str | None = None, show_holdout: bool = False) -> None:
+def cmd_compare(cfg: Config, demo: bool, start: str | None = None, show_holdout: bool = False,
+                refresh: bool = False) -> None:
     """Every variant side by side on the development period."""
-    data, bench_close, full_bench_close, member = prepare(cfg, demo, start)
+    data, bench_close, full_bench_close, member = prepare(cfg, demo, start, refresh)
     dh = data_hash(data, bench_close)
     a, b = cfg.DEV_START, None if show_holdout else cfg.DEV_END
     curves, dev_curves, hold_rows = {}, {}, {}
@@ -242,6 +263,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--demo", action="store_true", help="simulated offline data (not logged)")
     p.add_argument("--start", help="data start date, e.g. 2005-01-01")
     p.add_argument("--holdout", action="store_true", help="reveal the final test period")
+    p.add_argument("--refresh", action="store_true", help="download prices again instead of using data/")
     p.add_argument("--no-alt-data", action="store_true", help="scan: skip news and insider checks")
     p.add_argument("--equity", type=float, default=DEFAULT.INITIAL_CAPITAL, help="scan: account equity")
     p.add_argument("--universe", choices=["static", "djia"],
@@ -249,9 +271,9 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
     cfg = DEFAULT.replace(UNIVERSE=args.universe) if args.universe else DEFAULT
     if args.command == "backtest":
-        cmd_backtest(cfg, args.demo, args.start, args.holdout)
+        cmd_backtest(cfg, args.demo, args.start, args.holdout, args.refresh)
     elif args.command == "compare":
-        cmd_compare(cfg, args.demo, args.start, args.holdout)
+        cmd_compare(cfg, args.demo, args.start, args.holdout, args.refresh)
     else:
         cmd_scan(cfg, args.demo, not args.no_alt_data, args.equity)
 

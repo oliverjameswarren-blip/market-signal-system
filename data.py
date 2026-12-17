@@ -4,6 +4,8 @@ offline tests and the random-walk null test.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -29,6 +31,20 @@ def download_prices(tickers: list[str], start: str, end: str | None = None) -> d
         df.index = pd.to_datetime(df.index).tz_localize(None)
         data[t] = df[COLUMNS].dropna()
     return data
+
+
+def save_snapshot(data: dict[str, pd.DataFrame], path: Path) -> None:
+    """One gzipped CSV (date, ticker, OHLCV). Yahoo's adjusted prices differ in
+    about the 6th significant figure between downloads, which is enough to flip
+    marginal breakout trades, so every logged run reads a saved snapshot."""
+    long = pd.concat({t: df[COLUMNS] for t, df in data.items()}, names=["ticker", "date"]).reset_index()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    long.to_csv(path, index=False, float_format="%.8g", compression="gzip")
+
+
+def load_snapshot(path: Path) -> dict[str, pd.DataFrame]:
+    long = pd.read_csv(path, parse_dates=["date"])
+    return {t: g.set_index("date")[COLUMNS].rename_axis(None) for t, g in long.groupby("ticker", sort=False)}
 
 
 def simulate_ohlc(

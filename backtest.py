@@ -130,7 +130,7 @@ def run_backtest(
             shares = risk.position_size(equity_open, o, stop, cfg.RISK_PER_TRADE, cfg.MAX_POSITION_PCT)
             shares = min(shares, int(cash // (o * (1 + cost))))      # 8 x 15% can exceed the cash left
             outlay = shares * o * (1 + cost)
-            if shares > 0:
+            if shares > 0 and shares * o >= cfg.MIN_POSITION_PCT * equity_open:
                 cash -= outlay
                 positions[t] = Position(shares, o, stop, -np.inf, d, outlay, shares * (o - stop))
         pending_buys = []

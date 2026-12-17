@@ -39,6 +39,7 @@ from stats import (
 # Runs on the "today's largest companies" list (results/real_data_v1/today_largest_hindsight.txt).
 # They count towards the number of trials but are not a candidate result.
 HINDSIGHT_RUNS_BEFORE = pd.Timestamp("2026-10-07 22:21")
+CURRENT_CODE_FROM = pd.Timestamp("2026-12-17")
 
 
 DEV_DAYS = 2015                      # NYSE trading days, 2 Jan 2014 to 31 Dec 2021 (SPY bars in that window)
@@ -69,7 +70,7 @@ def dsr_table(trials: pd.DataFrame, col: str, n_trials: int, rho_floor: float) -
       - N_eff = rho + (1 - rho) N trials, with the sampling variance 1/n of a
         single Sharpe estimate under the null.
     Using N_eff and the cross-trial variance together would correct twice."""
-    pool = trials[~trials.hindsight & ~trials.broken]
+    pool = trials[~trials.hindsight & trials.current]
     best = pool.loc[pool[col].idxmax()]
     sr = best[col] / np.sqrt(TRADING_DAYS)
     settings = [(f"N = {n_trials}, cross-trial variance", float(n_trials),
@@ -90,10 +91,12 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
     log["universe"] = log["settings"].str.extract(r"universe=(\w+)", expand=False).fillna("static")
     log["hindsight"] = pd.to_datetime(log["time"]) < HINDSIGHT_RUNS_BEFORE
     log.loc[log.hindsight, "universe"] = "hindsight"
-    # v0.1's vol target was wrong (CHANGELOG v0.2): those runs count as trials, not as evidence.
-    log["broken"] = log["name"].str.contains("Vol target")
-    # Distinct trials: identical settings with an identical Sharpe are repeat runs, not new trials.
-    trials = log.drop_duplicates(subset=["settings", "dev Sharpe"]).copy()
+    # Runs before the v0.7 real-data rerun used v0.1 code (its vol target was wrong): they
+    # count as trials, since they were tried, but are not evidence.
+    log["current"] = pd.to_datetime(log["time"]) >= CURRENT_CODE_FROM
+    # A trial is a distinct configuration: reruns of the same settings under the same code
+    # (e.g. on a fresh download) are not new trials; the latest run stands.
+    trials = log.drop_duplicates(subset=["settings", "hindsight", "current"], keep="last").copy()
     n_trials = len(trials)
     years = DEV_DAYS / TRADING_DAYS
 
@@ -107,7 +110,7 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
     r = trials["rho"].to_numpy()
     pair = np.outer(r, r)[np.triu_indices(len(r), 1)]
     rho_floor = float(pair.mean())
-    non_h = trials[~trials.hindsight & ~trials.broken].copy()
+    non_h = trials[~trials.hindsight & trials.current].copy()
     non_h["p z"] = 2 * st.norm.sf(non_h["z"].abs())
     non_h["p alpha"] = 2 * st.norm.sf(non_h["alpha t"].abs())
     holm_z, holm_a = min(holm(non_h["p z"].tolist())), min(holm(non_h["p alpha"].tolist()))
@@ -120,7 +123,7 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
         f"{n_trials} distinct logged trials (repeat runs removed)\n"
         f"SPY: Sharpe {SPY_SHARPE}, vol {SPY_VOL} (results/real_data_v1/*.txt). rho = beta * vol_SPY / vol.\n\n"
         + trials[cols].to_string(index=False, float_format=fmt)
-        + f"\n\nNon-hindsight trials, excluding the v0.1 vol-target runs ({len(non_h)}):\n"
+        + f"\n\nCurrent-code (v0.7+) trials ({len(non_h)}):\n"
         + f"  z vs SPY from {non_h['z'].min():.2f} to {non_h['z'].max():.2f}; "
         + f"{(non_h['p z'] < 0.05).sum()} below -1.96 unadjusted; smallest Holm-adjusted p = {holm_z:.3f}\n"
         + f"  alpha t from {non_h['alpha t'].min():.2f} to {non_h['alpha t'].max():.2f}; "
@@ -132,7 +135,7 @@ def main(log_path: str = "results/experiments.csv", out: str = "results/signific
         + "book share far more, so N_eff is probably lower.\n"
         + f"Power: the SE of a Sharpe difference vs SPY is about {non_h['SE diff'].median():.2f}, so the\n"
         + f"smallest difference detected with 80% power at 5% is about {2.8 * non_h['SE diff'].median():.2f}.\n"
-        + "\nDeflated Sharpe of the best candidate (hindsight and v0.1 vol-target runs counted in N,\n"
+        + "\nDeflated Sharpe of the best candidate (hindsight and v0.1-code runs counted in N,\n"
         + "not candidates; 0.95 would be significant at 5%):\n\n"
         + dsr_table(trials, "dev Sharpe", n_trials, rho_floor).to_string(index=False, float_format=fmt)
         + "\n\nDeflated information ratio (alpha over SPY, so SPY is the bar) of the best candidate:\n\n"

@@ -169,3 +169,22 @@ def test_entries_are_sized_down_to_the_cash_left():
     res = run_backtest(data, bench, cfg)
     assert (res.gross <= 1 + 1e-9).all()
     assert res.gross.max() > 0.97                                # the last entry used what was left
+
+
+def test_price_snapshot_round_trips(tmp_path):
+    from data import load_snapshot, save_snapshot
+    data = make_demo_data(["A", "B"], n_days=300, seed=1)
+    save_snapshot(data, tmp_path / "p.csv.gz")
+    back = load_snapshot(tmp_path / "p.csv.gz")
+    for t in data:
+        pd.testing.assert_frame_equal(back[t], data[t], check_freq=False, rtol=1e-7)
+
+
+def test_no_entry_below_the_minimum_position_size():
+    data = make_demo_data(TICKERS + ["SPY"], n_days=900, seed=12)
+    bench = data.pop("SPY")["Close"].iloc[260:]
+    res = run_backtest(data, bench, DEFAULT.replace(MIN_POSITION_PCT=0.10))
+    sizes = res.trades.assign(value=lambda t: (t.pnl / (t.exit * (1 - 1e-3) - t.entry * (1 + 1e-3))).abs()
+                              * t.entry)
+    assert len(res.trades) > 0
+    assert (sizes.value >= 0.10 * DEFAULT.INITIAL_CAPITAL * 0.5).all()   # equity never halves in this run

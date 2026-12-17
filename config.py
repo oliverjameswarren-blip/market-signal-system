@@ -28,6 +28,7 @@ class Config:
     RISK_PER_TRADE: float = 0.01      # equity lost if the initial stop fills exactly
     MAX_POSITION_PCT: float = 0.15    # max weight per name at entry
     MAX_POSITIONS: int = 8
+    MIN_POSITION_PCT: float = 0.02    # skip an entry smaller than this (leftover cash would fill a slot)
     COST_BPS: float = 10              # per side: commission + half-spread + slippage
 
     # Breakout entry
